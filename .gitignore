@@ -1,0 +1,14 @@
+# .gitignore
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+*.sql.gz
+dump.sql
+.DS_Store
+Thumbs.db
