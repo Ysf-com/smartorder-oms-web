@@ -1,0 +1,81 @@
+const jwt = require('jsonwebtoken');
+const db = require('../config/db');
+
+function getJwtSecret() {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error('JWT_SECRET environment variable is not configured.');
+  }
+  return secret;
+}
+
+/**
+ * Verifies the Bearer access JWT and attaches the active user record to req.user.
+ */
+async function authenticateJWT(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ message: 'Token autentikasi tidak ditemukan.' });
+  }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return res.status(401).json({ message: 'Token autentikasi tidak valid.' });
+  }
+
+  try {
+    const payload = jwt.verify(token, getJwtSecret());
+    if (payload.type !== 'access' || !payload.sub) {
+      return res.status(401).json({ message: 'Token autentikasi tidak valid.' });
+    }
+
+    const result = await db.query(
+      `
+      SELECT id, username, email, role, is_active, created_at
+      FROM users
+      WHERE id = $1
+      LIMIT 1
+      `,
+      [payload.sub]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({ message: 'Akun pengguna tidak ditemukan.' });
+    }
+
+    const user = result.rows[0];
+    if (!user.is_active) {
+      return res.status(403).json({ message: 'Akun pengguna sedang dinonaktifkan.' });
+    }
+
+    req.user = user;
+    return next();
+  } catch (err) {
+    if (err.name === 'TokenExpiredError') {
+      return res.status(401).json({ message: 'Sesi login telah berakhir. Silakan login kembali.' });
+    }
+    return res.status(401).json({ message: 'Token autentikasi tidak valid.' });
+  }
+}
+
+/**
+ * Restricts route access to specified roles (ADMIN and OWNER hold equal operational access).
+ */
+function requireRoles(...allowedRoles) {
+  const roles = allowedRoles.length > 0 ? allowedRoles : ['ADMIN', 'OWNER'];
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Autentikasi diperlukan.' });
+    }
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ message: 'Anda tidak memiliki izin untuk mengakses fitur ini.' });
+    }
+    return next();
+  };
+}
+
+module.exports = {
+  getJwtSecret,
+  authenticateJWT,
+  requireRoles,
+};

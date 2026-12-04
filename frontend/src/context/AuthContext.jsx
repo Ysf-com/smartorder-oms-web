@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { authApi, TOKEN_STORAGE_KEY } from '../services/api';
+import { AuthContext } from './useAuth';
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+
+  useEffect(() => {
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!token) {
+      return;
+    }
+
+    let cancelled = false;
+    authApi
+      .me()
+      .then((res) => {
+        if (!cancelled) setUser(res.user);
+      })
+      .catch(() => {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        if (!cancelled) setUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const login = async (identifier, password) => {
+    const res = await authApi.login(identifier, password);
+    localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
+    setUser(res.user);
+    return res.user;
+  };
+
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Stateless JWT logout proceeds even if the network call fails
+    } finally {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      setUser(null);
+    }
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
