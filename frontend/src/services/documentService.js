@@ -1,0 +1,74 @@
+const RAW_API_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:5000";
+
+// Bersihkan "/api" di akhir jika ada, supaya URL menjadi "http://localhost:5000"
+const API_URL = RAW_API_URL.replace(/\/api\/?$/, "");
+
+export async function createDocumentApi(payload) {
+  const { order } = payload;
+
+  const response = await fetch(`${API_URL}/api/documents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+    
+      document_number: payload.document_number,
+      order_code: order.id,
+      customer_name: order.customer,
+      contact_person: order.contact,
+      phone: order.phone,
+      address: order.address,
+      product_name: order.productName,
+      product_description: `${order.method || "Sablon"} • ${order.color || ""} • ${order.sizes || ""}`,
+      quantity: order.quantity,
+      unit_price: Math.round(
+        (order.subtotal || order.total) / (order.quantity || 1)
+      ),
+      subtotal: order.subtotal || order.total,
+      discount: order.discount || 0,
+      total_order: order.total,
+      dp_paid: order.dpPaid || 0,
+      type: payload.type,
+      issue_date: payload.issue_date,
+      due_date: payload.due_date,
+      notes: payload.notes,
+      include_signature: payload.include_signature ?? true,
+    }),
+  });
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.message || "Gagal menerbitkan dokumen");
+  }
+
+  return data;
+}
+
+export async function downloadDocumentPdfApi(documentId, documentNumber, includeSignature = true) {
+  const response = await fetch(
+    `${API_URL}/api/documents/${documentId}/download?include_signature=${includeSignature}`
+  );
+  if (!response.ok) {
+    throw new Error("Gagal mengunduh file PDF dari server");
+  }
+
+  const blob = await response.blob();
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${documentNumber}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function getDocumentsApi() {
+  const response = await fetch(`${API_URL}/api/documents`);
+  if (!response.ok) {
+    throw new Error("Gagal mengambil daftar dokumen");
+  }
+  return response.json();
+}
