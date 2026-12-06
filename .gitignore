@@ -12,3 +12,5 @@ coverage/
 dump.sql
 .DS_Store
 Thumbs.db
+.seed-state.json
+backend/.seed-state.json

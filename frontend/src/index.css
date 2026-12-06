@@ -1,17 +1,25 @@
 @import "./styles/css/variables.css";
 
-* {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-body {
-  font-family: Inter, "inter", sans-serif;
-  background: var(--color-background);
-  color: var(--color-text-primary);
+html,
+body,
+#root {
+  min-height: 100vh;
+  width: 100%;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.5;
+  background: var(--color-background, #f8fafc);
+  color: var(--color-text-primary, #1f2937);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button,
@@ -33,8 +41,4 @@ a {
 img {
   max-width: 100%;
   display: block;
-}
-
-#root {
-  min-height: 100vh;
 }
