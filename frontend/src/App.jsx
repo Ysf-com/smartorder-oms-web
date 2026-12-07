@@ -7,6 +7,7 @@ import ResetPasswordPage from "./pages/ResetPasswordPage";
 import MainLayout from "./components/layout/MainLayout";
 import OrderListPage from "./features/orders/pages/OrderListPage";
 import OrderDetailPage from "./features/orders/pages/OrderDetailPage";
+import CreateOrderModal from "./features/orders/components/CreateOrderModal";
 import { orderApi } from "./services/orderService";
 import "./App.css";
 
@@ -53,6 +54,7 @@ function OrdersWorkspace() {
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -97,6 +99,12 @@ function OrdersWorkspace() {
     );
   };
 
+  const handleOrderCreated = (createdOrder) => {
+    setCreateOrderOpen(false);
+    setSelectedOrder(createdOrder);
+    void fetchOrders();
+  };
+
   return (
     <MainLayout activeMenu={activeMenu} onMenuChange={handleMenuChange}>
       {selectedOrder ? (
@@ -115,11 +123,10 @@ function OrdersWorkspace() {
           error={ordersError}
           onRetry={fetchOrders}
           onSelectOrder={handleSelectOrder}
-          onCreateOrder={() =>
-            alert("Fitur Tambah Pesanan (Parser AI WhatsApp) akan segera dihubungkan.")
-          }
+          onCreateOrder={() => setCreateOrderOpen(true)}
         />
       )}
+      {createOrderOpen && <CreateOrderModal onClose={() => setCreateOrderOpen(false)} onCreated={handleOrderCreated} />}
     </MainLayout>
   );
 }

@@ -31,7 +31,7 @@ async function authenticateJWT(req, res, next) {
 
     const result = await db.query(
       `
-      SELECT id, username, email, role, is_active, created_at
+      SELECT id, name AS username, email, role, is_active, created_at
       FROM users
       WHERE id = $1
       LIMIT 1

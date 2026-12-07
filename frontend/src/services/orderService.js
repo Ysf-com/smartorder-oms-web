@@ -24,6 +24,12 @@ export const orderApi = {
 
   getCatalog: () => request("/orders/catalog"),
 
+  extractOrderChat: (rawChat) =>
+    request("/ai/extract-orders", {
+      method: "POST",
+      body: JSON.stringify({ raw_chat: rawChat }),
+    }),
+
   getById: (id) => request(`/orders/${encodeURIComponent(id)}`),
 
   create: (payload) =>

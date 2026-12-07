@@ -5,6 +5,7 @@ const db = require('./config/db');
 const documentRoutes = require('./routes/documentRoutes');
 const authRoutes = require('./routes/auth.routes');
 const orderRoutes = require('./routes/orderRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -36,6 +37,7 @@ app.get('/health', async (req, res) => {
 // Routes API
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api/documents', documentRoutes);
 
 // Global error handler
