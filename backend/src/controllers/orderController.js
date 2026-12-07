@@ -1,4 +1,4 @@
-const pool = require("../config/db");
+﻿const orderService = require('../services/orderService');
 
 // Pemetaan status Database <-> Label UI Indonesia
 const DB_TO_UI_STATUS = {
@@ -148,6 +148,12 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
     items.reduce((sum, it) => sum + (Number(it.total_qty) || 0), 0) ||
     Number(primaryItem.total_qty) ||
     0;
+  const combinedSizes = items.reduce((combined, item) => {
+    if (item.size_breakdown && typeof item.size_breakdown === "object") {
+      Object.assign(combined, item.size_breakdown);
+    }
+    return combined;
+  }, {});
 
   const productBaseName = primaryItem.product_name || "Produk Custom";
   const materialName = primaryItem.material || "";
@@ -170,7 +176,7 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
       ? `${productBaseName} • ${colorName} • ${totalQty} pcs (+${items.length - 1} item)`
       : `${productBaseName} • ${colorName} • ${totalQty} pcs`;
 
-  const subtotal = Number(row.subtotal) || 0;
+  const subtotal = Number(row.subtotal_amount ?? row.subtotal) || 0;
   const discount = Number(row.discount_amount) || 0;
   const total = Number(row.total_amount) || Math.max(0, subtotal - discount);
 
@@ -188,16 +194,16 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
       ? total
       : dpPaidFromPayments > 0
       ? dpPaidFromPayments
-      : Number(row.dp_amount) || 0;
+      : Number(row.dp_target_amount ?? row.dp_amount) || 0;
 
-  const aiDays = Number(row.ai_predicted_days) || 7;
+  const aiDays = Number(row.ai_predicted_days) || null;
   const orderDateObj = row.order_date ? new Date(row.order_date) : new Date();
-  const aiFinishObj = new Date(orderDateObj);
-  aiFinishObj.setDate(aiFinishObj.getDate() + aiDays);
+  const aiFinishObj = aiDays ? new Date(orderDateObj) : null;
+  if (aiFinishObj) aiFinishObj.setDate(aiFinishObj.getDate() + aiDays);
 
-  let aiDiffText = "Sesuai jadwal deadline";
-  if (row.deadline_date) {
-    const deadlineObj = new Date(row.deadline_date);
+  let aiDiffText = aiDays ? "Sesuai jadwal deadline" : "Prediksi belum tersedia";
+  if (aiFinishObj && (row.deadline ?? row.deadline_date)) {
+    const deadlineObj = new Date(row.deadline ?? row.deadline_date);
     const diffDays = Math.round(
       (deadlineObj.getTime() - aiFinishObj.getTime()) / (1000 * 60 * 60 * 24)
     );
@@ -212,12 +218,12 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
 
   return {
     dbId: row.id,
-    id: row.order_code,
+    id: row.order_number ?? row.order_code,
     date: formatDateId(row.order_date),
     rawOrderDate: row.order_date,
     customer: row.customer_institution || row.customer_name || "-",
     contact: row.customer_name || "-",
-    phone: row.customer_phone || "-",
+    phone: row.customer_whatsapp ?? row.customer_phone ?? "-",
     address: row.shipping_address || "-",
     product: productSummary,
     productName: fullProductName,
@@ -225,7 +231,7 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
     color: colorName,
     sleeveType,
     sleeveDesc: getSleeveDescription(sleeveType),
-    sizes: formatSizeBreakdown(primaryItem.size_breakdown),
+    sizes: formatSizeBreakdown(combinedSizes),
     printPosition: printCode,
     customPosition:
       printCode === "A.custom"
@@ -241,12 +247,12 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
     total,
     dpPaid,
     status: uiStatus,
-    deadline: formatDateId(row.deadline_date),
-    rawDeadline: row.deadline_date,
+    deadline: formatDateId(row.deadline ?? row.deadline_date),
+    rawDeadline: row.deadline ?? row.deadline_date,
     aiEstimationDays: aiDays,
-    aiFinishDate: formatDateId(aiFinishObj),
+    aiFinishDate: aiFinishObj ? formatDateId(aiFinishObj) : "-",
     aiDiffText,
-    aiQueueLoad: `Normal (${totalQty} pcs ${customMethod} ${productBaseName})`,
+    aiQueueLoad: aiDays ? `Normal (${totalQty} pcs ${customMethod} ${productBaseName})` : "Belum tersedia",
     items,
     payments,
     statusLogs: statusLogs.map((log) => ({
@@ -259,475 +265,71 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
   };
 }
 
-// GET /api/orders/catalog
 const getOrderCatalog = async (req, res) => {
   try {
-    const [productsRes, printConfigsRes, colorsRes, sleevesRes, methodsRes] =
-      await Promise.all([
-        pool.query(
-          `SELECT id, code, name FROM products WHERE is_active = true ORDER BY id ASC`
-        ),
-        pool.query(
-          `SELECT ppc.id, p.name AS product_name, p.code AS product_code,
-                  ppc.code, ppc.custom_method, ppc.name, ppc.print_details
-           FROM product_print_configs ppc
-           JOIN products p ON p.id = ppc.product_id
-           WHERE ppc.is_active = true
-           ORDER BY ppc.id ASC`
-        ),
-        pool.query(
-          `SELECT id, catalog_number, name, hex_code
-           FROM product_colors
-           WHERE is_active = true
-           ORDER BY catalog_number ASC NULLS LAST, id ASC`
-        ),
-        pool.query(
-          `SELECT DISTINCT sleeve_type FROM product_price_rules WHERE sleeve_type IS NOT NULL`
-        ),
-        pool.query(
-          `SELECT DISTINCT custom_method FROM product_print_configs WHERE custom_method IS NOT NULL`
-        ),
-      ]);
-
-    const dbSleeves = sleevesRes.rows.map((r) => r.sleeve_type);
-    const allSleeves = Array.from(
-      new Set([
-        ...dbSleeves,
-        "Short Sleeve",
-        "Short Sleeve Anak",
-        "Short Sleeve Oversize",
-        "Short Sleeve Slimfit",
-        "Long Sleeve",
-        "Long Sleeve Anak",
-        "Rib Long Sleeve",
-        "Raglan",
-        "None",
-        "lainnya",
-      ])
-    );
-
-    const dbMethods = methodsRes.rows.map((r) => r.custom_method);
-    const allMethods = Array.from(
-      new Set([
-        ...dbMethods,
-        "Sablon DTF",
-        "Sablon UV",
-        "Sablon Polyflex Glow in The Dark",
-        "Sablon Polyflex Bludru",
-        "Sablon Polyflex Metallic",
-        "Bordir Komputer",
-        "lainnya",
-      ])
-    );
-
-    res.json({
-      products: productsRes.rows,
-      printConfigs: printConfigsRes.rows,
-      colors: colorsRes.rows,
-      sleeveTypes: allSleeves,
-      customizationTypes: allMethods,
-    });
+    return res.json(await orderService.getOrderCatalog());
   } catch (err) {
     console.error("Error getOrderCatalog:", err);
-    res.status(500).json({ message: "Gagal mengambil master katalog produk." });
+    return res.status(500).json({ message: "Gagal mengambil master katalog produk." });
   }
 };
 
-// GET /api/orders
+const createOrder = async (req, res) => {
+  try {
+    const orderId = await orderService.createOrder(req.body || {});
+    const detail = await orderService.getOrderById(orderId);
+    if (!detail) throw new Error("Pesanan tersimpan tetapi gagal dimuat ulang.");
+    return res.status(201).json(buildOrderViewModel(detail.order, detail.items, detail.payments, detail.logs));
+  } catch (err) {
+    console.error("Error createOrder:", err);
+    return res.status(err.status || 500).json({ message: err.message || "Gagal membuat pesanan." });
+  }
+};
 const getAllOrders = async (req, res) => {
   try {
-    const ordersRes = await pool.query(`
-      SELECT *
-      FROM orders
-      ORDER BY created_at DESC, id DESC
-    `);
-
-    if (ordersRes.rows.length === 0) {
-      return res.json([]);
-    }
-
-    const orderIds = ordersRes.rows.map((o) => o.id);
-
-    const [itemsRes, paymentsRes] = await Promise.all([
-      pool.query(
-        `
-        SELECT
-          oi.*,
-          p.code AS product_code,
-          p.name AS product_name,
-          pc.name AS color_name,
-          pc.hex_code AS color_hex,
-          ppc.code AS print_code,
-          ppc.custom_method,
-          ppc.print_details
-        FROM order_items oi
-        LEFT JOIN products p ON p.id = oi.product_id
-        LEFT JOIN product_colors pc ON pc.id = oi.color_id
-        LEFT JOIN product_print_configs ppc ON ppc.id = oi.print_config_id
-        WHERE oi.order_id = ANY($1::int[])
-        ORDER BY oi.id ASC
-        `,
-        [orderIds]
-      ),
-      pool.query(
-        `
-        SELECT *
-        FROM payments
-        WHERE order_id = ANY($1::int[])
-        ORDER BY id ASC
-        `,
-        [orderIds]
-      ),
-    ]);
-
-    const itemsByOrder = new Map();
-    for (const item of itemsRes.rows) {
-      if (!itemsByOrder.has(item.order_id)) itemsByOrder.set(item.order_id, []);
-      itemsByOrder.get(item.order_id).push(item);
-    }
-
-    const paymentsByOrder = new Map();
-    for (const pay of paymentsRes.rows) {
-      if (!paymentsByOrder.has(pay.order_id)) {
-        paymentsByOrder.set(pay.order_id, []);
-      }
-      paymentsByOrder.get(pay.order_id).push(pay);
-    }
-
-    const formatted = ordersRes.rows.map((orderRow) =>
-      buildOrderViewModel(
-        orderRow,
-        itemsByOrder.get(orderRow.id) || [],
-        paymentsByOrder.get(orderRow.id) || []
-      )
-    );
-
-    res.json(formatted);
+    const rows = await orderService.getOrderListRows();
+    return res.json(rows.map(({ order, items, payments }) => buildOrderViewModel(order, items, payments)));
   } catch (err) {
     console.error("Error getAllOrders:", err);
-    res.status(500).json({ message: "Gagal mengambil daftar pesanan." });
+    return res.status(500).json({ message: "Gagal mengambil daftar pesanan." });
   }
 };
-
-// GET /api/orders/:id (bisa pakai order_code seperti QAOS-202611-001 atau numeric id)
 const getOrderById = async (req, res) => {
   try {
-    const { id } = req.params;
-    const isNumeric = /^\d+$/.test(id);
-
-    const orderRes = await pool.query(
-      isNumeric
-        ? "SELECT * FROM orders WHERE id = $1"
-        : "SELECT * FROM orders WHERE order_code = $1",
-      [isNumeric ? Number(id) : id]
-    );
-
-    if (orderRes.rows.length === 0) {
-      return res.status(404).json({ message: "Pesanan tidak ditemukan." });
-    }
-
-    const orderRow = orderRes.rows[0];
-
-    const [itemsRes, paymentsRes, logsRes] = await Promise.all([
-      pool.query(
-        `
-        SELECT
-          oi.*,
-          p.code AS product_code,
-          p.name AS product_name,
-          pc.name AS color_name,
-          pc.hex_code AS color_hex,
-          ppc.code AS print_code,
-          ppc.custom_method,
-          ppc.print_details
-        FROM order_items oi
-        LEFT JOIN products p ON p.id = oi.product_id
-        LEFT JOIN product_colors pc ON pc.id = oi.color_id
-        LEFT JOIN product_print_configs ppc ON ppc.id = oi.print_config_id
-        WHERE oi.order_id = $1
-        ORDER BY oi.id ASC
-        `,
-        [orderRow.id]
-      ),
-      pool.query(
-        "SELECT * FROM payments WHERE order_id = $1 ORDER BY id ASC",
-        [orderRow.id]
-      ),
-      pool.query(
-        "SELECT * FROM order_status_logs WHERE order_id = $1 ORDER BY created_at ASC, id ASC",
-        [orderRow.id]
-      ),
-    ]);
-
-    const detail = buildOrderViewModel(
-      orderRow,
-      itemsRes.rows,
-      paymentsRes.rows,
-      logsRes.rows
-    );
-
-    res.json(detail);
+    const detail = await orderService.getOrderById(req.params.id);
+    if (!detail) return res.status(404).json({ message: "Pesanan tidak ditemukan." });
+    return res.json(buildOrderViewModel(detail.order, detail.items, detail.payments, detail.logs));
   } catch (err) {
     console.error("Error getOrderById:", err);
-    res.status(500).json({ message: "Gagal mengambil detail pesanan." });
+    return res.status(500).json({ message: "Gagal mengambil detail pesanan." });
   }
 };
-
 // PATCH /api/orders/:id/status
 const updateOrderStatus = async (req, res) => {
-  const client = await pool.connect();
   try {
-    const { id } = req.params;
-    const { status, notes } = req.body;
-
-    if (!status) {
-      return res.status(400).json({ message: "Status baru wajib diisi." });
-    }
-
-    const isNumeric = /^\d+$/.test(id);
-    await client.query("BEGIN");
-
-    const existingRes = await client.query(
-      isNumeric
-        ? "SELECT * FROM orders WHERE id = $1 FOR UPDATE"
-        : "SELECT * FROM orders WHERE order_code = $1 FOR UPDATE",
-      [isNumeric ? Number(id) : id]
-    );
-
-    if (existingRes.rows.length === 0) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ message: "Pesanan tidak ditemukan." });
-    }
-
-    const existingOrder = existingRes.rows[0];
-    const nextDbStatus = mapUiStatusToDb(status);
-
-    await client.query(
-      `
-      UPDATE orders
-      SET status = $1,
-          updated_at = NOW()
-      WHERE id = $2
-      `,
-      [nextDbStatus, existingOrder.id]
-    );
-
-    await client.query(
-      `
-      INSERT INTO order_status_logs (order_id, from_status, to_status, notes)
-      VALUES ($1, $2, $3, $4)
-      `,
-      [
-        existingOrder.id,
-        existingOrder.status,
-        nextDbStatus,
-        notes || `Status diperbarui menjadi ${status}`,
-      ]
-    );
-
-    if (status === "Selesai") {
-      const payRes = await client.query(
-        "SELECT COALESCE(SUM(amount), 0) AS paid FROM payments WHERE order_id = $1 AND status = 'VERIFIED'",
-        [existingOrder.id]
-      );
-      const alreadyPaid = Number(payRes.rows[0].paid) || 0;
-      const totalAmount = Number(existingOrder.total_amount) || 0;
-      const remaining = Math.max(0, totalAmount - alreadyPaid);
-
-      if (remaining > 0) {
-        await client.query(
-          `
-          INSERT INTO payments (order_id, payment_stage, amount, payment_method, status, paid_at)
-          VALUES ($1, 'FINAL', $2, 'Pelunasan Admin', 'VERIFIED', NOW())
-          `,
-          [existingOrder.id, remaining]
-        );
-      }
-    }
-
-    await client.query("COMMIT");
-
-    req.params.id = String(existingOrder.id);
-    return getOrderById(req, res);
+    const { status, notes } = req.body || {};
+    if (!status) return res.status(400).json({ message: "Status baru wajib diisi." });
+    const orderId = await orderService.updateOrderStatus(req.params.id, mapUiStatusToDb(status), notes);
+    const detail = await orderService.getOrderById(orderId);
+    return res.json(buildOrderViewModel(detail.order, detail.items, detail.payments, detail.logs));
   } catch (err) {
-    await client.query("ROLLBACK");
     console.error("Error updateOrderStatus:", err);
-    res.status(500).json({ message: "Gagal memperbarui status pesanan." });
-  } finally {
-    client.release();
+    return res.status(err.status || 500).json({ message: err.message || "Gagal memperbarui status pesanan." });
   }
 };
 
-// PUT /api/orders/:id
 const updateOrderDetails = async (req, res) => {
-  const client = await pool.connect();
   try {
-    const { id } = req.params;
-    const {
-      customer,
-      contact,
-      phone,
-      address,
-      color,
-      sleeve,
-      sleeveType,
-      method,
-      sizes,
-      printPosition,
-      customPosition,
-      deadline,
-      notes,
-      subtotal,
-      discount,
-      total,
-    } = req.body;
-
-    const isNumeric = /^\d+$/.test(id);
-    await client.query("BEGIN");
-
-    const existingRes = await client.query(
-      isNumeric
-        ? "SELECT * FROM orders WHERE id = $1 FOR UPDATE"
-        : "SELECT * FROM orders WHERE order_code = $1 FOR UPDATE",
-      [isNumeric ? Number(id) : id]
-    );
-
-    if (existingRes.rows.length === 0) {
-      await client.query("ROLLBACK");
-      return res.status(404).json({ message: "Pesanan tidak ditemukan." });
-    }
-
-    const existingOrder = existingRes.rows[0];
-
-    const nextSubtotal =
-      subtotal !== undefined ? Number(subtotal) : Number(existingOrder.subtotal);
-    const nextDiscount =
-      discount !== undefined
-        ? Number(discount)
-        : Number(existingOrder.discount_amount);
-    const nextTotal =
-      total !== undefined
-        ? Number(total)
-        : Math.max(0, nextSubtotal - nextDiscount);
-
-    const parsedDeadline =
-      parseDateInputToIso(deadline) || existingOrder.deadline_date;
-
-    await client.query(
-      `
-      UPDATE orders
-      SET customer_institution = COALESCE($1, customer_institution),
-          customer_name = COALESCE($2, customer_name),
-          customer_phone = COALESCE($3, customer_phone),
-          shipping_address = COALESCE($4, shipping_address),
-          deadline_date = $5,
-          notes = COALESCE($6, notes),
-          subtotal = $7,
-          discount_amount = $8,
-          total_amount = $9,
-          updated_at = NOW()
-      WHERE id = $10
-      `,
-      [
-        customer ?? existingOrder.customer_institution,
-        contact ?? existingOrder.customer_name,
-        phone ?? existingOrder.customer_phone,
-        address ?? existingOrder.shipping_address,
-        parsedDeadline,
-        notes ?? existingOrder.notes,
-        nextSubtotal,
-        nextDiscount,
-        nextTotal,
-        existingOrder.id,
-      ]
-    );
-
-    const itemRes = await client.query(
-      "SELECT * FROM order_items WHERE order_id = $1 ORDER BY id ASC LIMIT 1",
-      [existingOrder.id]
-    );
-
-    if (itemRes.rows.length > 0) {
-      const firstItem = itemRes.rows[0];
-      let nextColorId = firstItem.color_id;
-      let nextPrintConfigId = firstItem.print_config_id;
-
-      if (color) {
-        const colorLookup = await client.query(
-          "SELECT id FROM product_colors WHERE LOWER(name) = LOWER($1) LIMIT 1",
-          [color.trim()]
-        );
-        if (colorLookup.rows.length > 0) {
-          nextColorId = colorLookup.rows[0].id;
-        }
-      }
-
-      if (printPosition && firstItem.product_id) {
-        const printLookup = await client.query(
-          `
-          SELECT id FROM product_print_configs
-          WHERE product_id = $1 AND LOWER(code) = LOWER($2)
-          LIMIT 1
-          `,
-          [firstItem.product_id, printPosition.trim()]
-        );
-        if (printLookup.rows.length > 0) {
-          nextPrintConfigId = printLookup.rows[0].id;
-        }
-      }
-
-      const parsedSizes = parseSizesTextToJson(sizes);
-      const nextSleeve = sleeveType || sleeve || firstItem.sleeve_type;
-
-      const noteSegments = [];
-      if (method) noteSegments.push(`Metode: ${method.trim()}`);
-      if (printPosition === "A.custom" && customPosition) {
-        noteSegments.push(`Posisi Kustom: ${customPosition.trim()}`);
-      }
-      const nextCustomPrintNotes =
-        noteSegments.length > 0
-          ? noteSegments.join(" | ")
-          : firstItem.custom_print_notes;
-
-      await client.query(
-        `
-        UPDATE order_items
-        SET color_id = $1,
-            print_config_id = $2,
-            sleeve_type = $3,
-            size_breakdown = COALESCE($4::jsonb, size_breakdown),
-            total_qty = COALESCE($5, total_qty),
-            line_total = $6,
-            custom_print_notes = $7
-        WHERE id = $8
-        `,
-        [
-          nextColorId,
-          nextPrintConfigId,
-          nextSleeve,
-          parsedSizes ? JSON.stringify(parsedSizes.breakdown) : null,
-          parsedSizes ? parsedSizes.totalQty : null,
-          nextSubtotal,
-          nextCustomPrintNotes,
-          firstItem.id,
-        ]
-      );
-    }
-
-    await client.query("COMMIT");
-
-    req.params.id = String(existingOrder.id);
-    return getOrderById(req, res);
+    const orderId = await orderService.updateOrderDetails(req.params.id, req.body || {});
+    const detail = await orderService.getOrderById(orderId);
+    return res.json(buildOrderViewModel(detail.order, detail.items, detail.payments, detail.logs));
   } catch (err) {
-    await client.query("ROLLBACK");
     console.error("Error updateOrderDetails:", err);
-    res.status(500).json({ message: "Gagal menyimpan perubahan pesanan." });
-  } finally {
-    client.release();
+    return res.status(err.status || 500).json({ message: err.message || "Gagal menyimpan perubahan pesanan." });
   }
 };
-
 module.exports = {
+  createOrder,
   getAllOrders,
   getOrderCatalog,
   getOrderById,
