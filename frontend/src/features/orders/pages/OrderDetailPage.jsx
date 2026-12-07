@@ -20,11 +20,12 @@ import PageTransition from "../../../components/common/PageTransition";
 import { item } from "../../../components/common/pageTransitionVariants";
 import ActionFeedbackModal from "../../../components/common/ActionFeedbackModal";
 import CreateDocumentModal from "../../documents/components/createDocumentModal";
+import EditOrderModal from "../components/EditOrderModal";
 import {
   createDocumentApi,
   downloadDocumentPdfApi,
 } from "../../../services/documentService";
-import EditOrderModal from "../components/EditOrderModal";
+import { orderApi } from "../../../services/orderService";
 import "../../../styles/css/order-detail.css";
 
 const STATUS_STEPS = [
@@ -57,37 +58,33 @@ function StatusBadge({ status }) {
 
 export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
   const initialData = {
-    id: order?.id || "QAOS-2026-001",
-    date: order?.date || "20 Nov 2026",
-    customer: order?.customer || "PT Indokoin Semesta",
-    contact: order?.contact || "Yudha Pratama",
-    phone: order?.phone || "0812-1314-1516",
-    address: order?.address || "Sequis Tower Lt. 7, Jakarta Selatan",
-    productName: order?.productName || "Kaos Cotton Combed 30s",
-    method: order?.method || "Sablon",
-    color: order?.color || "Navy Tua",
-    sleeveType: order?.sleeveType || "Short Sleeve",
-    sleeveDesc: order?.sleeveDesc || "Lengan Pendek",
-    sizes: order?.sizes || "M (30), L (40), XL (25), 2XL (5)",
-    printPosition: order?.printPosition || "A.custom",
-    customPosition:
-      order?.customPosition || "Custom Posisi (Bebas / Kustomisasi Area Cetak)",
-    quantity: order?.quantity || 100,
-    notes:
-      order?.notes ||
-      "Untuk acara gathering perusahaan akhir bulan. Sablon rubber presisi tajam.",
-    subtotal: order?.subtotal || 6550000,
-    discount: order?.discount || 100000,
+    id: order?.id || "-",
+    date: order?.date || "-",
+    customer: order?.customer || "-",
+    contact: order?.contact || "-",
+    phone: order?.phone || "-",
+    address: order?.address || "-",
+    productName: order?.productName || "-",
+    method: order?.method || "-",
+    color: order?.color || "-",
+    sleeveType: order?.sleeveType || "-",
+    sleeveDesc: order?.sleeveDesc || "-",
+    sizes: order?.sizes || "-",
+    printPosition: order?.printPosition || "-",
+    customPosition: order?.customPosition || "-",
+    quantity: order?.quantity ?? 0,
+    notes: order?.notes || "-",
+    subtotal: order?.subtotal ?? 0,
+    discount: order?.discount ?? 0,
     discountNote: order?.discountNote || "",
-    total: order?.total || 6450000,
-    dpPaid: order?.dpPaid || 3225000,
-    status: order?.status || "Produksi",
-    deadline: order?.deadline || "27 Nov 2026",
-    aiEstimationDays: order?.aiEstimationDays || 7,
-    aiFinishDate: order?.aiFinishDate || "26 Nov 2026",
-    aiDiffText: order?.aiDiffText || "1 hari sebelum deadline",
-    aiQueueLoad:
-      order?.aiQueueLoad || "Normal (100 pcs Sablon Kaos Short Sleeve)",
+    total: order?.total ?? 0,
+    dpPaid: order?.dpPaid ?? 0,
+    status: order?.status || "Quotation",
+    deadline: order?.deadline || "-",
+    aiEstimationDays: order?.aiEstimationDays ?? 0,
+    aiFinishDate: order?.aiFinishDate || "-",
+    aiDiffText: order?.aiDiffText || "-",
+    aiQueueLoad: order?.aiQueueLoad || "-",
   };
 
   const [currentOrder, setCurrentOrder] = useState(initialData);
@@ -122,53 +119,73 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
     (s) => s.key === currentOrder.status
   );
 
-  const handleStatusChange = (newStatus) => {
-    const updated = {
-      ...currentOrder,
-      status: newStatus,
-      dpPaid:
-        newStatus === "Selesai" ? currentOrder.total : currentOrder.dpPaid,
-    };
-    setCurrentOrder(updated);
-    onUpdateOrder?.(updated);
-    setActiveModal(null);
+  const handleStatusChange = async (newStatus) => {
+    try {
+      const updatedFromServer = await orderApi.updateStatus(
+        currentOrder.id,
+        newStatus
+      );
 
-    showFeedbackModal(
-      "success",
-      "Status Pesanan Diperbarui!",
-      `Tahapan produksi pesanan ${currentOrder.id} kini berada pada status "${newStatus}".`,
-      newStatus
-    );
+      setCurrentOrder(updatedFromServer);
+      onUpdateOrder?.(updatedFromServer);
+      setActiveModal(null);
+
+      showFeedbackModal(
+        "success",
+        "Status Pesanan Diperbarui!",
+        `Tahapan produksi pesanan ${currentOrder.id} kini berada pada status "${newStatus}".`,
+        newStatus
+      );
+    } catch (err) {
+      showFeedbackModal(
+        "danger",
+        "Gagal Memperbarui Status",
+        err.message || "Terjadi kendala saat memperbarui status ke server."
+      );
+    }
   };
 
-  const handleSaveEditOrder = (updatedFromModal) => {
-    const mergedOrder = {
-      ...currentOrder,
-      ...updatedFromModal,
-      sleeveType: updatedFromModal.sleeve || currentOrder.sleeveType,
-      sleeveDesc: (updatedFromModal.sleeve || "")
-        .toLowerCase()
-        .includes("short")
-        ? "Lengan Pendek"
-        : (updatedFromModal.sleeve || "").toLowerCase().includes("long")
-        ? "Lengan Panjang"
-        : "",
-      customPosition:
-        updatedFromModal.printPosition === "A.custom"
-          ? "Custom Posisi (Bebas / Kustomisasi Area Cetak)"
-          : `Katalog Posisi ${updatedFromModal.printPosition}`,
-    };
+  const handleSaveEditOrder = async (updatedFromModal) => {
+    try {
+      const mergedPayload = {
+        ...currentOrder,
+        ...updatedFromModal,
+        sleeveType: updatedFromModal.sleeve || currentOrder.sleeveType,
+        sleeveDesc: (updatedFromModal.sleeve || "")
+          .toLowerCase()
+          .includes("short")
+          ? "Lengan Pendek"
+          : (updatedFromModal.sleeve || "").toLowerCase().includes("long")
+          ? "Lengan Panjang"
+          : "",
+        customPosition:
+        updatedFromModal.customPosition || updatedFromModal.printPosition
+            ? "Custom Posisi (Bebas / Kustomisasi Area Cetak)"
+            : `Katalog Posisi ${updatedFromModal.printPosition}`,
+      };
 
-    setCurrentOrder(mergedOrder);
-    onUpdateOrder?.(mergedOrder);
-    setActiveModal(null);
+      const savedFromServer = await orderApi.update(
+        currentOrder.id,
+        mergedPayload
+      );
 
-    showFeedbackModal(
-      "success",
-      "Perubahan Pesanan Disimpan!",
-      "Informasi pelanggan, spesifikasi item sablon, dan penyesuaian tagihan telah berhasil diperbarui.",
-      currentOrder.id
-    );
+      setCurrentOrder(savedFromServer);
+      onUpdateOrder?.(savedFromServer);
+      setActiveModal(null);
+
+      showFeedbackModal(
+        "success",
+        "Perubahan Pesanan Disimpan!",
+        "Informasi pelanggan, spesifikasi item sablon, dan penyesuaian tagihan telah berhasil diperbarui di database.",
+        currentOrder.id
+      );
+    } catch (err) {
+      showFeedbackModal(
+        "danger",
+        "Gagal Menyimpan Perubahan",
+        err.message || "Perubahan gagal disimpan ke server. Silakan coba lagi."
+      );
+    }
   };
 
   const handleCreateDocument = async (payload) => {
@@ -496,9 +513,9 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
           </section>
 
           {/* Card Deadline Pesanan */}
-          <section className="detail-card">
+          <section className="detail-card deadline-card">
             <div className="card-title-with-icon">
-              <Clock size={15} color="#E9A23B" />
+              <Clock size={15} color="#D97706" />
               <span>Deadline pesanan</span>
             </div>
             <strong className="deadline-date-big">

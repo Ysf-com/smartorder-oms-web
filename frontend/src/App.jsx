@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/useAuth";
 import LoginPage from "./pages/LoginPage";
@@ -7,6 +7,7 @@ import ResetPasswordPage from "./pages/ResetPasswordPage";
 import MainLayout from "./components/layout/MainLayout";
 import OrderListPage from "./features/orders/pages/OrderListPage";
 import OrderDetailPage from "./features/orders/pages/OrderDetailPage";
+import { orderApi } from "./services/orderService";
 import "./App.css";
 
 function ProtectedRoute({ children }) {
@@ -48,11 +49,52 @@ function PublicAuthRoute({ children }) {
 
 function OrdersWorkspace() {
   const [activeMenu, setActiveMenu] = useState("Pesanan");
+  const [orders, setOrders] = useState([]);
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [ordersError, setOrdersError] = useState("");
   const [selectedOrder, setSelectedOrder] = useState(null);
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      setLoadingOrders(true);
+      setOrdersError("");
+      const data = await orderApi.getAll();
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setOrdersError(err.message || "Gagal memuat data pesanan dari server.");
+    } finally {
+      setLoadingOrders(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      void fetchOrders();
+    }, 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [fetchOrders]);
 
   const handleMenuChange = (menu) => {
     setActiveMenu(menu);
     setSelectedOrder(null);
+  };
+
+  const handleSelectOrder = async (order) => {
+    setSelectedOrder(order);
+    try {
+      const freshDetail = await orderApi.getById(order.id);
+      setSelectedOrder(freshDetail);
+    } catch {
+      // Tetap tampilkan data sementara jika fetch detail gagal
+    }
+  };
+
+  const handleUpdateOrder = (updatedOrder) => {
+    setSelectedOrder(updatedOrder);
+    setOrders((prev) =>
+      prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item))
+    );
   };
 
   return (
@@ -60,13 +102,22 @@ function OrdersWorkspace() {
       {selectedOrder ? (
         <OrderDetailPage
           order={selectedOrder}
-          onBack={() => setSelectedOrder(null)}
-          onUpdateOrder={(updatedOrder) => setSelectedOrder(updatedOrder)}
+          onBack={() => {
+            setSelectedOrder(null);
+            fetchOrders();
+          }}
+          onUpdateOrder={handleUpdateOrder}
         />
       ) : (
         <OrderListPage
-          onSelectOrder={(order) => setSelectedOrder(order)}
-          onCreateOrder={() => alert("")}
+          orders={orders}
+          loading={loadingOrders}
+          error={ordersError}
+          onRetry={fetchOrders}
+          onSelectOrder={handleSelectOrder}
+          onCreateOrder={() =>
+            alert("Fitur Tambah Pesanan (Parser AI WhatsApp) akan segera dihubungkan.")
+          }
         />
       )}
     </MainLayout>

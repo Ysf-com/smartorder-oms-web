@@ -13,61 +13,8 @@ import PageTransition from "../../../components/common/PageTransition";
 import { item } from "../../../components/common/pageTransitionVariants";
 import "../../../styles/css/order-list.css";
 
-const INITIAL_ORDERS = [
-  {
-    id: "QAOS-2026-001",
-    date: "20 Nov 2026",
-    customer: "PT Indokoin Semesta",
-    contact: "Najwa Laila Rahmani",
-    product: "Kaos • Navy • 100 pcs",
-    total: 6450000,
-    status: "Produksi",
-    deadline: "27 Nov 2026",
-  },
-  {
-    id: "QAOS-2026-002",
-    date: "22 Nov 2026",
-    customer: "Komunitas Muda Berkarya",
-    contact: "Nadia Putri",
-    product: "Hoodie • Hitam • 60 pcs",
-    total: 5400000,
-    status: "Menunggu DP",
-    deadline: "05 Des 2026",
-  },
-  {
-    id: "QAOS-2026-003",
-    date: "18 Nov 2026",
-    customer: "CV Kreatif Nusantara",
-    contact: "Rizky Ramadhan",
-    product: "Polo • Putih • 150 pcs",
-    total: 12750000,
-    status: "Siap Dikirim",
-    deadline: "26 Nov 2026",
-  },
-  {
-    id: "QAOS-2026-004",
-    date: "15 Nov 2026",
-    customer: "PT Arunika Teknologi",
-    contact: "Dimas A.",
-    product: "Topi • Navy • 80 pcs",
-    total: 3200000,
-    status: "Selesai",
-    deadline: "23 Nov 2026",
-  },
-  {
-    id: "QAOS-2026-005",
-    date: "24 Nov 2026",
-    customer: "Event Kampus Cendekia",
-    contact: "Alya Zahra",
-    product: "Tote Bag • Natural • 200 pcs",
-    total: 7000000,
-    status: "Quotation",
-    deadline: "10 Des 2026",
-  },
-];
-
 const formatCurrency = (value) =>
-  new Intl.NumberFormat("id-ID").format(value);
+  new Intl.NumberFormat("id-ID").format(value || 0);
 
 const formatTwoDigits = (value) => String(value).padStart(2, "0");
 
@@ -89,7 +36,10 @@ function StatusBadge({ status }) {
 }
 
 export default function OrderListPage({
-  orders = INITIAL_ORDERS,
+  orders = [],
+  loading = false,
+  error = "",
+  onRetry,
   onCreateOrder,
   onSelectOrder,
 }) {
@@ -123,10 +73,10 @@ export default function OrderListPage({
       const keyword = search.trim().toLowerCase();
 
       const matchesSearch =
-        order.id.toLowerCase().includes(keyword) ||
-        order.customer.toLowerCase().includes(keyword) ||
-        order.contact.toLowerCase().includes(keyword) ||
-        order.product.toLowerCase().includes(keyword);
+        (order.id || "").toLowerCase().includes(keyword) ||
+        (order.customer || "").toLowerCase().includes(keyword) ||
+        (order.contact || "").toLowerCase().includes(keyword) ||
+        (order.product || "").toLowerCase().includes(keyword);
 
       const matchesStatus =
         statusFilter === "Semua Status" || order.status === statusFilter;
@@ -172,7 +122,6 @@ export default function OrderListPage({
 
   return (
     <PageTransition className="order-page">
-      {/* 1. Muncul Pertama: Judul & Tombol Tambah */}
       <motion.div variants={item} className="order-heading">
         <div>
           <span className="order-eyebrow">ORDER MANAGEMENT</span>
@@ -190,7 +139,6 @@ export default function OrderListPage({
         </button>
       </motion.div>
 
-      {/* 2. Muncul Kedua: Kartu Ringkasan KPI */}
       <motion.section variants={item} className="order-summary">
         <div className="summary-card">
           <span>Total pesanan</span>
@@ -210,7 +158,6 @@ export default function OrderListPage({
         </div>
       </motion.section>
 
-      {/* 3. Muncul Ketiga: Tabel & Filter Pesanan */}
       <motion.section variants={item} className="order-table-card">
         <div className="order-toolbar">
           <div className="order-tabs">
@@ -286,14 +233,45 @@ export default function OrderListPage({
             </thead>
 
             <tbody>
-              {visibleOrders.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="7" className="empty-orders">
+                    Memuat daftar pesanan dari database...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan="7" className="empty-orders">
+                    {error}{" "}
+                    {onRetry && (
+                      <button
+                        type="button"
+                        onClick={onRetry}
+                        style={{
+                          marginLeft: "8px",
+                          textDecoration: "underline",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Coba lagi
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ) : visibleOrders.length > 0 ? (
                 visibleOrders.map((order) => (
                   <tr key={order.id}>
                     <td>
                       <strong className="order-id">
-                        {order.id.slice(0, 10)}-
-                        <br />
-                        {order.id.slice(10)}
+                        {order.id.length > 10 ? (
+                          <>
+                            {order.id.slice(0, 11)}
+                            <br />
+                            {order.id.slice(11)}
+                          </>
+                        ) : (
+                          order.id
+                        )}
                       </strong>
                       <span className="cell-subtext">{order.date}</span>
                     </td>
@@ -317,9 +295,7 @@ export default function OrderListPage({
                       <StatusBadge status={order.status} />
                     </td>
 
-                    <td className="deadline-cell">
-                      {order.deadline.split(" ").slice(0, 2).join(" ")} {order.deadline.split(" ")[2]}
-                    </td>
+                    <td className="deadline-cell">{order.deadline}</td>
 
                     <td>
                       <button
@@ -386,7 +362,6 @@ export default function OrderListPage({
         </div>
       </motion.section>
 
-      {/* 4. Muncul Keempat: Footer */}
       <motion.footer variants={item} className="order-footer">
         <span>© 2026 SmartOrder OMS</span>
         <span>PT QA'OS Kreasi Indonesia</span>
