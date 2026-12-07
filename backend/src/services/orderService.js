@@ -1,0 +1,508 @@
+﻿const pool = require("../config/db");
+
+function parseDateInputToIso(dateStr) {
+  if (!dateStr) return null;
+  const value = String(dateStr).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+async function getOrderCatalog() {
+  try {
+  const [productsRes, printConfigsRes, colorsRes, sleevesRes, methodsRes,
+    materialsRes, availableSizesRes, priceRulesRes, productColorsRes, sleeveCatalogRes, sizesRes] =
+      await Promise.all([
+        pool.query(
+          `SELECT id, code, name, min_grosir_qty FROM products WHERE is_active = true ORDER BY id ASC`
+        ),
+        pool.query(
+          `SELECT ppc.print_config_id AS id, ppc.id AS product_product_config_id,
+                  p.name AS product_name, p.code AS product_code,
+                  pc.customization_code AS code, pc.custom_method,
+                  pc.print_details AS name, pc.print_details
+           FROM product_print_configs ppc
+           JOIN products p ON p.id = ppc.product_id
+           JOIN print_configs pc ON pc.id = ppc.print_config_id
+           WHERE ppc.is_active = true AND pc.is_active = true
+           ORDER BY ppc.id ASC`
+        ),
+        pool.query(
+          `SELECT id, catalog_number, name, hex_code
+           FROM colors
+           WHERE is_active = true
+           ORDER BY catalog_number ASC NULLS LAST, id ASC`
+        ),
+        pool.query(
+          `SELECT DISTINCT st.name AS sleeve_type FROM product_price_rules pr
+           JOIN sleeve_types st ON st.id = pr.sleeve_type_id`
+        ),
+        pool.query(
+          `SELECT DISTINCT custom_method FROM print_configs WHERE custom_method IS NOT NULL`
+        ),
+        pool.query(
+          `SELECT m.id, m.code, m.name, pm.product_id
+           FROM materials m JOIN product_materials pm ON pm.material_id = m.id
+           WHERE m.is_active = true ORDER BY m.name, pm.product_id`
+        ),
+        pool.query(
+          `SELECT pas.product_id, pas.material_id, pas.sleeve_type_id,
+                  st.name AS sleeve_type, pas.size_id, s.code AS size_code, s.sort_order
+           FROM product_available_sizes pas
+           JOIN sizes s ON s.id = pas.size_id
+           LEFT JOIN sleeve_types st ON st.id = pas.sleeve_type_id
+           ORDER BY pas.product_id, pas.material_id, st.name NULLS FIRST, s.sort_order, s.code`
+        ),
+        pool.query(
+          `SELECT id, product_id, material_id, sleeve_type_id, size_id,
+                  print_config_id, price_tier, selling_price
+           FROM product_price_rules ORDER BY product_id, material_id, size_id, price_tier`
+        ),
+        pool.query(
+          `SELECT product_id, color_id FROM product_colors ORDER BY product_id, color_id`
+        ),
+        pool.query(`SELECT id, name FROM sleeve_types WHERE is_active = true ORDER BY name`),
+        pool.query(`SELECT id, code, sort_order FROM sizes ORDER BY sort_order, code`),
+      ]);
+
+    const dbSleeves = sleevesRes.rows.map((r) => r.sleeve_type);
+    const allSleeves = Array.from(
+      new Set([
+        ...dbSleeves,
+        "Short Sleeve",
+        "Short Sleeve Anak",
+        "Short Sleeve Oversize",
+        "Short Sleeve Slimfit",
+        "Long Sleeve",
+        "Long Sleeve Anak",
+        "Rib Long Sleeve",
+        "Raglan Long Sleeve",
+        "Raglan Short Sleeve",
+        "Raglan 3/4",
+        "None",
+        "lainnya",
+      ])
+    );
+
+    const dbMethods = methodsRes.rows.map((r) => r.custom_method);
+    const allMethods = Array.from(
+      new Set([
+        ...dbMethods,
+        "Sablon DTF",
+        "Sablon UV",
+        "Sablon Polyflex Glow in The Dark",
+        "Sablon Polyflex Bludru",
+        "Sablon Polyflex Metallic",
+        "Bordir Komputer",
+        "lainnya",
+      ])
+    );
+
+    return {
+      products: productsRes.rows,
+      printConfigs: printConfigsRes.rows,
+      colors: colorsRes.rows,
+      sleeveTypes: allSleeves,
+      customizationTypes: allMethods,
+      materials: materialsRes.rows,
+      availableSizes: availableSizesRes.rows,
+      priceRules: priceRulesRes.rows,
+      productColors: productColorsRes.rows,
+      sleeveCatalog: sleeveCatalogRes.rows,
+      sizes: sizesRes.rows,
+    };
+  } catch (err) {
+    console.error("Error getOrderCatalog:", err);
+    throw err;
+  }
+};
+
+// GET /api/orders
+
+async function createOrder(body) {
+  const client = await pool.connect();
+  let createdOrderId;
+  try {
+    const customerName = String(body.customer_name || "").trim();
+    const whatsapp = String(body.customer_whatsapp || "").trim();
+    const items = Array.isArray(body.items) ? body.items : [];
+    const orderDate = parseDateInputToIso(String(body.order_date || ""));
+    const deadline = parseDateInputToIso(String(body.deadline || ""));
+    const finalPaymentDueDate = body.final_payment_due_date
+      ? parseDateInputToIso(String(body.final_payment_due_date))
+      : null;
+
+    if (!customerName || !whatsapp || !orderDate || !deadline || items.length === 0) {
+      throw Object.assign(new Error("Nama pemesan, WhatsApp, tanggal pesanan, tenggat, dan minimal satu item wajib diisi."), { status: 400 });
+    }
+    if (body.final_payment_due_date && !finalPaymentDueDate) {
+      throw Object.assign(new Error("Batas pelunasan tidak valid."), { status: 400 });
+    }
+
+    await client.query("BEGIN");
+    const orderMonth = orderDate.slice(0, 7).replace("-", "");
+    const numberPrefix = `QAOS-${orderMonth}-`;
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [numberPrefix]);
+    const numberRes = await client.query(
+      `SELECT COALESCE(MAX(NULLIF(regexp_replace(order_number, '^.*-', ''), '')::integer), 0) + 1 AS next_number
+       FROM orders WHERE order_number LIKE $1`,
+      [`${numberPrefix}%`]
+    );
+    const orderNumber = `${numberPrefix}${String(numberRes.rows[0].next_number).padStart(3, "0")}`;
+
+    let subtotal = 0;
+    const preparedItems = [];
+    for (const [itemIndex, item] of items.entries()) {
+      const productId = Number(item.product_id);
+      const materialId = Number(item.material_id);
+      const printConfigId = item.print_config_id ? Number(item.print_config_id) : null;
+      const sleeveTypeId = item.sleeve_type_id && item.sleeve_type_id !== "none" ? Number(item.sleeve_type_id) : null;
+      const quantities = item.quantities && typeof item.quantities === "object"
+        ? Object.entries(item.quantities).filter(([, qty]) => Number(qty) > 0)
+        : [];
+      const totalQuantity = quantities.reduce((sum, [, qty]) => sum + Number(qty), 0);
+      if (!productId || !materialId || !totalQuantity) {
+        throw Object.assign(new Error(`Lengkapi produk, bahan, dan kuantitas pada item ${itemIndex + 1}.`), { status: 400 });
+      }
+
+      const productRes = await client.query(
+        `SELECT p.min_grosir_qty FROM products p
+         JOIN product_materials pm ON pm.product_id = p.id AND pm.material_id = $2
+         WHERE p.id = $1 AND p.is_active = true`,
+        [productId, materialId]
+      );
+      if (productRes.rows.length === 0) {
+        throw Object.assign(new Error(`Produk atau bahan pada item ${itemIndex + 1} tidak tersedia.`), { status: 400 });
+      }
+      if (item.color_id) {
+        const colorRes = await client.query(
+          `SELECT 1 FROM product_colors WHERE product_id = $1 AND color_id = $2`,
+          [productId, Number(item.color_id)]
+        );
+        if (colorRes.rows.length === 0) {
+          throw Object.assign(new Error(`Warna pada item ${itemIndex + 1} tidak tersedia untuk produk ini.`), { status: 400 });
+        }
+      }
+      if (printConfigId) {
+        const configRes = await client.query(
+          `SELECT 1 FROM product_print_configs
+           WHERE product_id = $1 AND print_config_id = $2 AND is_active = true`,
+          [productId, printConfigId]
+        );
+        if (configRes.rows.length === 0) {
+          throw Object.assign(new Error(`Metode cetak item ${itemIndex + 1} tidak sesuai dengan produk.`), { status: 400 });
+        }
+      }
+
+      const priceTier = totalQuantity >= Number(productRes.rows[0].min_grosir_qty) ? "GROSIR" : "SATUAN";
+      const manualPrice = item.manual_unit_price !== "" && item.manual_unit_price != null
+        ? Number(item.manual_unit_price)
+        : null;
+      const overrideReason = String(item.price_override_reason || "").trim();
+      if (manualPrice !== null && (!Number.isFinite(manualPrice) || manualPrice < 0 || !overrideReason)) {
+        throw Object.assign(new Error(`Harga manual dan alasan perubahan wajib valid pada item ${itemIndex + 1}.`), { status: 400 });
+      }
+
+      const preparedLines = [];
+      for (const [sizeCode, rawQty] of quantities) {
+        const qty = Number(rawQty);
+        const sizeRes = await client.query(
+          `SELECT s.id FROM product_available_sizes pas
+           JOIN sizes s ON s.id = pas.size_id
+           WHERE pas.product_id = $1 AND pas.material_id = $2
+             AND pas.sleeve_type_id IS NOT DISTINCT FROM $3 AND s.code = $4
+           LIMIT 1`,
+          [productId, materialId, sleeveTypeId, sizeCode]
+        );
+        if (!sizeRes.rows.length) {
+          throw Object.assign(new Error(`Ukuran ${sizeCode} tidak tersedia pada item ${itemIndex + 1}.`), { status: 400 });
+        }
+
+        let unitPrice = manualPrice;
+        if (unitPrice === null) {
+          const ruleRes = await client.query(
+            `SELECT selling_price FROM product_price_rules
+             WHERE product_id = $1 AND material_id = $2
+               AND sleeve_type_id IS NOT DISTINCT FROM $3
+               AND size_id = $4 AND print_config_id IS NOT DISTINCT FROM $5
+               AND price_tier = $6
+             LIMIT 1`,
+            [productId, materialId, sleeveTypeId, sizeRes.rows[0].id, printConfigId, priceTier]
+          );
+          if (!ruleRes.rows.length) {
+            throw Object.assign(new Error(`Harga katalog untuk ukuran ${sizeCode} belum tersedia. Isi harga manual beserta alasannya.`), { status: 400 });
+          }
+          unitPrice = Number(ruleRes.rows[0].selling_price);
+        }
+
+        const lineTotal = unitPrice * qty;
+        subtotal += lineTotal;
+        preparedLines.push({ sizeId: sizeRes.rows[0].id, sizeCode, quantity: qty, unitPrice, lineTotal });
+      }
+
+      preparedItems.push({ item, productId, materialId, printConfigId, sleeveTypeId, priceTier,
+        manualPrice: manualPrice !== null, overrideReason, preparedLines });
+    }
+
+    const discount = Number(body.discount_amount) || 0;
+    const additionalCost = Number(body.additional_cost) || 0;
+    const totalAmount = Math.max(0, subtotal - discount) + additionalCost;
+    const dpTarget = body.dp_target_amount === "" || body.dp_target_amount == null
+      ? Math.ceil(totalAmount * 0.5)
+      : Number(body.dp_target_amount);
+    if ([discount, additionalCost, dpTarget].some((value) => !Number.isFinite(value) || value < 0) || dpTarget > totalAmount) {
+      throw Object.assign(new Error("Diskon, ongkos tambahan, atau target DP tidak valid."), { status: 400 });
+    }
+
+    const orderRes = await client.query(
+      `INSERT INTO orders (
+         order_number, production_status, customer_name, customer_whatsapp,
+         customer_institution, shipping_address, raw_whatsapp_chat, order_date,
+         deadline, final_payment_due_date, dp_target_amount, subtotal_amount,
+         discount_amount, additional_cost, total_amount, notes, priority,
+         stock_status, shipping_info, payment_status, ai_predicted_days
+       ) VALUES ($1, 'DRAFT', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, 'Belum DP', $19)
+       RETURNING id`,
+      [orderNumber, customerName, whatsapp, body.customer_institution || null,
+        body.shipping_address || null, body.raw_whatsapp_chat || null, orderDate, deadline,
+        finalPaymentDueDate, dpTarget, subtotal, discount, additionalCost, totalAmount,
+        body.notes || null, body.priority === "mendesak" ? "mendesak" : "normal",
+        body.stock_status === "kosong" ? "kosong" : "ready",
+        body.shipping_info || null,
+        Number.isInteger(Number(body.ai_predicted_days)) && Number(body.ai_predicted_days) > 0
+          ? Number(body.ai_predicted_days) : null]
+    );
+    createdOrderId = orderRes.rows[0].id;
+
+    for (const { item, productId, materialId, printConfigId, sleeveTypeId, priceTier,
+      manualPrice, overrideReason, preparedLines } of preparedItems) {
+      for (const line of preparedLines) {
+        await client.query(
+          `INSERT INTO order_items (
+             order_id, product_id, material_id, color_id, print_config_id,
+             sleeve_type_id, size_id, quantity, price_tier, is_custom,
+             unit_price, line_total, price_override_reason, print_position,
+             design_size, design_link, custom_print_notes
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+          [createdOrderId, productId, materialId, item.color_id || null, printConfigId,
+            sleeveTypeId, line.sizeId, line.quantity, priceTier, manualPrice,
+            line.unitPrice, line.lineTotal, manualPrice ? overrideReason : null,
+            item.print_position || null, item.design_size || null, item.design_link || null,
+            item.custom_print_notes || null]
+        );
+      }
+    }
+    await client.query(
+      `INSERT INTO order_status_logs (order_id, from_status, to_status, notes)
+       VALUES ($1, NULL, 'DRAFT', 'Pesanan dibuat')`,
+      [createdOrderId]
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error("Error createOrder:", err);
+    throw err;
+  } finally {
+    client.release();
+  }
+  return createdOrderId;
+};
+
+async function getOrderById(id) {
+  const isNumeric = /^\d+$/.test(String(id));
+  const orderRes = await pool.query(
+    `SELECT orders.*, order_number AS order_code, production_status AS status,
+            customer_whatsapp AS customer_phone, deadline AS deadline_date,
+            subtotal_amount AS subtotal, dp_target_amount AS dp_amount
+     FROM orders WHERE ${isNumeric ? "id" : "order_number"} = $1`,
+    [isNumeric ? Number(id) : id]
+  );
+  if (!orderRes.rows.length) return null;
+  const order = orderRes.rows[0];
+  const [itemsRes, paymentsRes, logsRes] = await Promise.all([
+    pool.query(
+      `SELECT oi.*, s.code AS size_code, oi.quantity AS total_qty,
+              jsonb_build_object(s.code, jsonb_build_object('qty', oi.quantity, 'surcharge', 0)) AS size_breakdown,
+              m.name AS material, st.name AS sleeve_type, p.code AS product_code,
+              p.name AS product_name, c.name AS color_name, c.hex_code AS color_hex,
+              cfg.customization_code AS print_code, cfg.custom_method, cfg.print_details
+       FROM order_items oi
+       JOIN sizes s ON s.id = oi.size_id
+       JOIN materials m ON m.id = oi.material_id
+       LEFT JOIN sleeve_types st ON st.id = oi.sleeve_type_id
+       LEFT JOIN products p ON p.id = oi.product_id
+       LEFT JOIN colors c ON c.id = oi.color_id
+       LEFT JOIN print_configs cfg ON cfg.id = oi.print_config_id
+       WHERE oi.order_id = $1 ORDER BY oi.id ASC`,
+      [id]
+    ),
+    pool.query("SELECT * FROM payments WHERE order_id = $1 ORDER BY id ASC", [id]),
+    pool.query("SELECT * FROM order_status_logs WHERE order_id = $1 ORDER BY created_at ASC, id ASC", [id]),
+  ]);
+  return { order, items: itemsRes.rows, payments: paymentsRes.rows, logs: logsRes.rows };
+}
+
+async function getOrderListRows() {
+  const orderRes = await pool.query(`
+    SELECT orders.*, order_number AS order_code, production_status AS status,
+           customer_whatsapp AS customer_phone, deadline AS deadline_date,
+           subtotal_amount AS subtotal, dp_target_amount AS dp_amount
+    FROM orders ORDER BY created_at DESC, id DESC
+  `);
+  if (!orderRes.rows.length) return [];
+  const orderIds = orderRes.rows.map((row) => row.id);
+  const [itemsRes, paymentsRes] = await Promise.all([
+    pool.query(
+      `SELECT oi.*, s.code AS size_code, oi.quantity AS total_qty,
+              jsonb_build_object(s.code, jsonb_build_object('qty', oi.quantity, 'surcharge', 0)) AS size_breakdown,
+              m.name AS material, st.name AS sleeve_type, p.code AS product_code,
+              p.name AS product_name, c.name AS color_name, c.hex_code AS color_hex,
+              cfg.customization_code AS print_code, cfg.custom_method, cfg.print_details
+       FROM order_items oi JOIN sizes s ON s.id = oi.size_id
+       JOIN materials m ON m.id = oi.material_id
+       LEFT JOIN sleeve_types st ON st.id = oi.sleeve_type_id
+       LEFT JOIN products p ON p.id = oi.product_id
+       LEFT JOIN colors c ON c.id = oi.color_id
+       LEFT JOIN print_configs cfg ON cfg.id = oi.print_config_id
+       WHERE oi.order_id = ANY($1::int[]) ORDER BY oi.id ASC`, [orderIds]
+    ),
+    pool.query("SELECT * FROM payments WHERE order_id = ANY($1::int[]) ORDER BY id ASC", [orderIds]),
+  ]);
+  const itemsByOrder = new Map();
+  for (const row of itemsRes.rows) {
+    if (!itemsByOrder.has(row.order_id)) itemsByOrder.set(row.order_id, []);
+    itemsByOrder.get(row.order_id).push(row);
+  }
+  const paymentsByOrder = new Map();
+  for (const row of paymentsRes.rows) {
+    if (!paymentsByOrder.has(row.order_id)) paymentsByOrder.set(row.order_id, []);
+    paymentsByOrder.get(row.order_id).push(row);
+  }
+  return orderRes.rows.map((order) => ({
+    order,
+    items: itemsByOrder.get(order.id) || [],
+    payments: paymentsByOrder.get(order.id) || [],
+  }));
+}
+
+// GET /api/orders
+
+async function updateOrderStatus(id, nextStatus, notes) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const numeric = /^\d+$/.test(String(id));
+    const result = await client.query(
+      `SELECT id, production_status, total_amount FROM orders
+       WHERE ${numeric ? "id" : "order_number"} = $1 FOR UPDATE`,
+      [numeric ? Number(id) : id]
+    );
+    if (!result.rows.length) throw Object.assign(new Error("Pesanan tidak ditemukan."), { status: 404 });
+    const order = result.rows[0];
+    await client.query("UPDATE orders SET production_status = $1, updated_at = NOW() WHERE id = $2", [nextStatus, order.id]);
+    await client.query(
+      "INSERT INTO order_status_logs (order_id, from_status, to_status, notes) VALUES ($1,$2,$3,$4)",
+      [order.id, order.production_status, nextStatus, notes || `Status diperbarui menjadi ${nextStatus}`]
+    );
+    if (nextStatus === "COMPLETED") {
+      const paid = await client.query(
+        "SELECT COALESCE(SUM(amount),0) AS amount FROM payments WHERE order_id = $1 AND status = 'VERIFIED'",
+        [order.id]
+      );
+      const remaining = Math.max(0, Number(order.total_amount) - Number(paid.rows[0].amount));
+      if (remaining > 0) await client.query(
+        `INSERT INTO payments (order_id, payment_stage, amount, payment_method, status, paid_at)
+         VALUES ($1, 'FINAL', $2, 'Pelunasan Admin', 'VERIFIED', NOW())`, [order.id, remaining]
+      );
+    }
+    await client.query("COMMIT");
+    return order.id;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function updateOrderDetails(id, payload) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const numeric = /^\d+$/.test(String(id));
+    const result = await client.query(
+      `SELECT * FROM orders WHERE ${numeric ? "id" : "order_number"} = $1 FOR UPDATE`,
+      [numeric ? Number(id) : id]
+    );
+    if (!result.rows.length) throw Object.assign(new Error("Pesanan tidak ditemukan."), { status: 404 });
+    const order = result.rows[0];
+    const { customer, contact, phone, address, color, sleeve, sleeveType, method,
+      sizes, printPosition, customPosition, deadline, notes, subtotal, discount, total } = payload;
+    const nextSubtotal = subtotal !== undefined ? Number(subtotal) : Number(order.subtotal_amount);
+    const nextDiscount = discount !== undefined ? Number(discount) : Number(order.discount_amount);
+    const nextTotal = total !== undefined ? Number(total) : Math.max(0, nextSubtotal - nextDiscount);
+    await client.query(
+      `UPDATE orders SET customer_institution = COALESCE($1, customer_institution),
+       customer_name = COALESCE($2, customer_name), customer_whatsapp = COALESCE($3, customer_whatsapp),
+       shipping_address = COALESCE($4, shipping_address), deadline = $5,
+       notes = COALESCE($6, notes), subtotal_amount = $7, discount_amount = $8,
+       total_amount = $9, updated_at = NOW() WHERE id = $10`,
+      [customer ?? order.customer_institution, contact ?? order.customer_name,
+        phone ?? order.customer_whatsapp, address ?? order.shipping_address,
+        parseDateInputToIso(deadline) || order.deadline, notes ?? order.notes,
+        nextSubtotal, nextDiscount, nextTotal, order.id]
+    );
+    const itemRes = await client.query(
+      `SELECT oi.*, st.name AS sleeve_type FROM order_items oi
+       LEFT JOIN sleeve_types st ON st.id = oi.sleeve_type_id
+       WHERE oi.order_id = $1 ORDER BY oi.id ASC LIMIT 1`, [order.id]
+    );
+    if (itemRes.rows.length) {
+      const item = itemRes.rows[0];
+      let colorId = item.color_id;
+      let configId = item.print_config_id;
+      if (color) {
+        const found = await client.query("SELECT id FROM colors WHERE LOWER(name) = LOWER($1) LIMIT 1", [color.trim()]);
+        if (found.rows.length) colorId = found.rows[0].id;
+      }
+      if (printPosition && item.product_id) {
+        const found = await client.query(
+          `SELECT ppc.print_config_id AS id FROM product_print_configs ppc
+           JOIN print_configs cfg ON cfg.id = ppc.print_config_id
+           WHERE ppc.product_id = $1 AND LOWER(cfg.customization_code) = LOWER($2) LIMIT 1`,
+          [item.product_id, printPosition.trim()]
+        );
+        if (found.rows.length) configId = found.rows[0].id;
+      }
+      const breakdown = {};
+      for (const part of String(sizes || "").split(",")) {
+        const match = part.trim().match(/^([A-Za-z0-9\s]+?)\s*\((\d+)\)$/);
+        if (match && Number(match[2]) > 0) breakdown[match[1].trim()] = Number(match[2]);
+      }
+      const sizeCodes = Object.keys(breakdown);
+      const quantity = Object.values(breakdown).reduce((sum, value) => sum + value, 0);
+      const sleeveName = sleeveType || sleeve || item.sleeve_type;
+      const noteParts = [];
+      if (method) noteParts.push(`Metode: ${method.trim()}`);
+      if (printPosition === "A.custom" && customPosition) noteParts.push(`Posisi Kustom: ${customPosition.trim()}`);
+      await client.query(
+        `UPDATE order_items SET color_id = $1, print_config_id = $2,
+         sleeve_type_id = (SELECT id FROM sleeve_types WHERE name = $3 LIMIT 1),
+         size_id = COALESCE((SELECT id FROM sizes WHERE code = $4 LIMIT 1), size_id),
+         quantity = COALESCE($5, quantity), line_total = unit_price * COALESCE($5, quantity),
+         custom_print_notes = $6 WHERE id = $7`,
+        [colorId, configId, sleeveName, sizeCodes[0] || null, quantity || null,
+          noteParts.length ? noteParts.join(" | ") : item.custom_print_notes, item.id]
+      );
+    }
+    await client.query("COMMIT");
+    return order.id;
+  } catch (err) {
+    await client.query("ROLLBACK");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = {
+  getOrderCatalog, createOrder, getOrderById, getOrderListRows,
+  updateOrderStatus, updateOrderDetails,
+};
