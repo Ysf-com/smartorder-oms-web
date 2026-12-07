@@ -1,175 +1,135 @@
 # SmartOrder OMS
 
-Order Management System for **PT QA'OS Kreasi Indonesia**, organized as a monorepo with a Node.js/Express backend (`backend/`) and a React + Vite frontend (`frontend/`).
+Order Management System for PT QA'OS Kreasi Indonesia. The repository contains a React + Vite frontend in `frontend/` and a Node.js + Express API in `backend/`, backed by PostgreSQL.
 
----
+## Current features
 
-## Prerequisites
+- Login, logout, forgot-password, and password-reset pages.
+- Order list, order detail, manual order entry, order updates, and status updates.
+- WhatsApp order-text extraction through the QA'OS AI engine. Extraction fills the form for review; it does not save the order.
+- Order documents and PDF downloads.
+- Tracked PostgreSQL schema and catalog migrations.
 
-Before setting up or running the project locally, ensure you have:
+Production duration prediction is not connected to the application yet.
 
-- **Node.js** (v20+ recommended) & **npm**
-- **PostgreSQL** installed and running locally
-- **Git**
+## Requirements
 
----
+- Node.js **20.19+** or **22.12+** and npm.
+- PostgreSQL.
+- Git.
 
-## Upgrading from an Older Local Database (For Existing Team Members)
+## Local setup
 
-If you already set up the database **before** the ERD/catalog alignment migration and `seed:up` / `seed:down` workflow:
+### 1. Install dependencies
 
-1. Pull the latest changes and install updated dependencies in both apps:
-   ```bash
-   cd backend && npm install
-   cd ../frontend && npm install
-   ```
-2. Update your `backend/.env` with the new auth, CORS, and SMTP variables (see [Backend Environment & Local SMTP](#2-configure-backend-env--local-smtp) below).
-3. Run the new migration — **do not** reset or drop your database; `1796350473648_align-catalog-and-erd-schema` upgrades existing tables/constraints and migrates legacy values (`SHORT`/`LONG`/`NA`, `SABLON`/`BORDIR`) safely in place:
-   ```bash
-   cd backend
-   npm run migrate:up
-   ```
-4. Re-run the seeder to normalize legacy catalog codes (`CUSTOM` → `A.custom`, `1S 10X10` → `1S 10x10`, `Bahan Topi Baseball` → `Baseball`), add `Jersey`, kids sizes (`2`–`13`), `product_allowed_colors`, and seed both `ADMIN` and `OWNER` accounts:
-   ```bash
-   npm run seed:up
-   ```
+Run in separate terminals or return to the repository root between folders:
 
-> **Note for brand-new databases:** [1796024460998_init-schema.js](backend/migrations/1796024460998_init-schema.js) only updates constraints on pre-existing base tables. If your PostgreSQL database is completely empty, load the base schema dump first before running `npm run migrate:up` and `npm run seed:up`.
-
----
-
-## Full Local Setup
-
-### 1. Clone & Install Dependencies
-
-```bash
-cd backend && npm install
-cd ../frontend && npm install
-```
-
-### 2. Configure Backend `.env` & Local SMTP
-
-Copy `backend/.env.example` to `backend/.env`:
-
-```bash
+```powershell
 cd backend
-cp .env.example .env
+npm ci
+cd ..\frontend
+npm ci
 ```
 
-Update your PostgreSQL credentials (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `MAINTENANCE_DATABASE_URL`, `DATABASE_URL`), `JWT_SECRET`, and frontend URLs:
+### 2. Configure the backend
 
-```env
-PORT=5000
-JWT_SECRET=change_this_to_a_long_random_jwt_secret
-JWT_EXPIRES_IN=7d
-BCRYPT_SALT_ROUNDS=10
+Copy the example file and edit `backend/.env`:
 
-FRONTEND_URL=http://localhost:5173
-CORS_ORIGIN=http://localhost:5173
+```powershell
+cd backend
+Copy-Item .env.example .env
 ```
 
-#### Local SMTP Options (for Forgot / Reset Password)
+Set at least:
 
-- **Zero-config Ethereal dev inbox (recommended for local dev):**
-  ```env
-  SMTP_MODE=ethereal
-  SMTP_HOST=127.0.0.1
-  SMTP_PORT=1025
-  SMTP_SECURE=false
-  SMTP_USER=
-  SMTP_PASS=
-  MAIL_FROM="SmartOrder OMS <no-reply@qaoskreasi.id>"
-  ```
-  When you trigger **Lupa Password?**, the backend logs both `[SMTP] Ethereal Preview URL` (to view the rendered email in your browser) and `[SMTP] Reset URL` directly in the backend terminal.
+- `DATABASE_URL` for the application database connection.
+- `DB_SSL=false` for a local PostgreSQL server. Set it according to your database provider for hosted PostgreSQL.
+- `DB_NAME` and `MAINTENANCE_DATABASE_URL` for `npm run db:create`.
+- A strong `JWT_SECRET` and the frontend origin in `CORS_ORIGIN`.
 
-- **Local Mailpit / MailHog (optional):**
-  ```env
-  SMTP_MODE=smtp
-  SMTP_HOST=127.0.0.1
-  SMTP_PORT=1025
-  SMTP_SECURE=false
-  SMTP_USER=
-  SMTP_PASS=
-  ```
+`AI_ENGINE_BASE_URL` defaults to `https://qaos-oms-ai-engine.onrender.com`; `AI_ENGINE_TIMEOUT_MS` defaults to `90000`. You can override both in `backend/.env`.
 
-- **Gmail SMTP (optional):**
-  ```env
-  SMTP_MODE=smtp
-  SMTP_HOST=smtp.gmail.com
-  SMTP_PORT=587
-  SMTP_SECURE=false
-  SMTP_USER=your_email@gmail.com
-  SMTP_PASS=your_16_char_app_password
-  ```
+Password-reset email uses SMTP. For local development, set `SMTP_MODE=ethereal` to use a preview inbox, or configure Mailpit/MailHog/Gmail as shown in `backend/.env.example`.
 
-### 3. Database Migration & Seeding
+### 3. Create and migrate the database
 
 From `backend/`:
 
-```bash
-npm run db:create     # Ensures the target database exists
-npm run migrate:up    # Applies pending node-pg-migrate migrations
-npm run seed:up       # Seeds catalog, colors, size surcharges, ADMIN + OWNER users, and sample order
+```powershell
+npm run db:create
+npm run migrate:up
+npm run seed:up
 ```
 
-#### Seeder Scripts (`seed:up` / `seed:down`)
+The migration chain creates the schema on a new database and upgrades an existing database using `node-pg-migrate`. Keep migration history intact: apply changes with `npm run migrate:up`; do not execute `context/*.sql` directly or reset an existing database to install updates.
 
-- `npm run seed:up` (alias: `npm run db:seed`) is idempotent and records newly inserted IDs/keys in gitignored `backend/.seed-state.json`.
-- `npm run seed:down` removes **only** the records tracked in `backend/.seed-state.json` in reverse foreign-key order while preserving manually created records (and skipping catalog/user rows referenced by manual orders).
-- Set `SEED_SAMPLE_ORDERS=false` when running `npm run seed:up` if you only want master catalog data and users without the sample order.
+The seeder creates or updates users and catalog/pricing reference data. It **does not insert Pesanan workbook records or sample orders**. The Jersey wholesale prices are provisional defaults based on historical selling prices and should be reviewed before production use. Orders below the wholesale minimum may need a manual selling price.
 
-#### Default Seeded Accounts
+### 4. Configure the frontend
 
-`ADMIN` and `OWNER` share equal operational permissions:
+Copy `frontend/.env.example` to `frontend/.env` and set the API URL if needed:
 
-| Role | Email | Username | Default Password |
-| :--- | :--- | :--- | :--- |
-| `ADMIN` | `admin@qaoskreasi.id` | `Admin QA'OS` | `QaosAdmin#2026` |
-| `OWNER` | `owner@qaoskreasi.id` | `Owner QA'OS` | `QaosOwner#2026` |
-
-*(You can override these via `SEED_ADMIN_*` and `SEED_OWNER_*` environment variables in `backend/.env`.)*
-
-### 4. Configure & Run Frontend
-
-```bash
-cd frontend
-cp .env.example .env
+```powershell
+cd ..\frontend
+Copy-Item .env.example .env
 ```
-
-Verify `frontend/.env` points to your backend API:
 
 ```env
-VITE_APP_NAME=SmartOrder OMS
-VITE_API_BASE_URL=http://localhost:5000/api
+VITE_API_URL=http://localhost:5000/api
 ```
 
-### 5. Start Both Dev Servers
+### 5. Run the applications
 
-In terminal 1 (`backend/`):
-```bash
+In one terminal, from `backend/`:
+
+```powershell
 npm run dev
 ```
 
-In terminal 2 (`frontend/`):
-```bash
+In another terminal, from `frontend/`:
+
+```powershell
 npm run dev
 ```
 
-- Backend API runs on `http://localhost:5000` (health check: `GET /health`).
-- Frontend runs on `http://localhost:5173` (`/login`, `/forgot-password`, `/reset-password`, and protected `/`).
+The API runs at `http://localhost:5000` and its database health check is `GET /health`. Vite runs at `http://localhost:5173`; sign in at `/login`.
 
----
+## AI order extraction
 
-## Useful Checks
+The **Ekstrak & Isi Form** action sends pasted chat text to `POST /api/ai/extract-orders`. The backend forwards it to the AI engine's `POST /api/v1/extract-orders` endpoint. The frontend maps returned names and sizes to the active catalog and flags values that need manual review. Review the filled form before saving.
 
-- **Frontend lint & build:**
-  ```bash
-  cd frontend
-  npm run lint
-  npm run build
-  ```
-- **Rollback last migration:**
-  ```bash
-  cd backend
-  npm run migrate:down
-  ```
+The pasted chat is sent to the external AI engine only when extraction is requested. Do not put credentials or API keys in the frontend environment.
+
+## Seeding and rollback
+
+- `npm run seed:up` (alias: `npm run db:seed`) seeds users and catalog/pricing reference data. It records newly created rows in the gitignored `backend/.seed-state.json` file.
+- `npm run seed:down` removes only tracked seed records that are not referenced by orders or other data. It does nothing if no seed-state file exists.
+- `npm run migrate:down` rolls back the latest migration. Use it only when intentionally reverting a schema change.
+
+### Development accounts
+
+The default seeded accounts are for local development. Override them with `SEED_ADMIN_*` and `SEED_OWNER_*` in `backend/.env` before seeding, and change any default credentials before using a shared or deployed environment.
+
+| Role | Email | Default password |
+| :--- | :--- | :--- |
+| `ADMIN` | `admin@qaoskreasi.id` | `QaosAdmin#2026` |
+| `OWNER` | `owner@qaoskreasi.id` | `QaosOwner#2026` |
+
+## Useful commands
+
+Frontend commands, from `frontend/`:
+
+```powershell
+npm run lint
+npm run build
+```
+
+Backend commands, from `backend/`:
+
+```powershell
+npm run start
+npm run migrate:up
+npm run migrate:down
+npm run seed:up
+npm run seed:down
+```
