@@ -11,6 +11,7 @@ import {
 import { motion } from "framer-motion";
 import PageTransition from "../../../components/common/PageTransition";
 import { item } from "../../../components/common/pageTransitionVariants";
+import "../../../styles/css/documents.css";
 import "../../../styles/css/order-list.css";
 
 const formatCurrency = (value) =>
@@ -124,7 +125,7 @@ export default function OrderListPage({
     <PageTransition className="order-page">
       <motion.div variants={item} className="order-heading">
         <div>
-          <span className="order-eyebrow">ORDER MANAGEMENT</span>
+          <span className="documents-eyebrow">ORDER MANAGEMENT</span>
           <h1>Daftar Pesanan</h1>
           <p>Kelola seluruh pesanan pelanggan dalam satu tempat.</p>
         </div>
@@ -364,7 +365,7 @@ export default function OrderListPage({
 
       <motion.footer variants={item} className="order-footer">
         <span>© 2026 SmartOrder OMS</span>
-        <span>PT QA'OS Kreasi Indonesia</span>
+        <span>PT QA&apos;OS Kreasi Indonesia</span>
       </motion.footer>
     </PageTransition>
   );

@@ -30,7 +30,7 @@ const DOC_TYPES = [
   },
   {
     key: "invoice_pelunasan",
-    prefix: "INV",
+    prefix: "INV-PL",
     title: "Invoice Pelunasan",
     desc: "Tagihan sisa pelunasan pesanan yang selesai dan siap kirim.",
     icon: CheckCircle2,
@@ -55,6 +55,7 @@ export default function CreateDocumentModal({
   isOpen,
   onClose,
   orders = [],
+  existingDocuments = [],
   defaultOrderId = "",
   onSubmitDocument,
 }) {
@@ -79,10 +80,20 @@ export default function CreateDocumentModal({
     [selectedType]
   );
 
+  const effectiveOrderId = useMemo(() => {
+    if (orders.some((o) => o.id === selectedOrderId)) {
+      return selectedOrderId;
+    }
+    if (defaultOrderId && orders.some((o) => o.id === defaultOrderId)) {
+      return defaultOrderId;
+    }
+    return orders[0]?.id || selectedOrderId;
+  }, [orders, selectedOrderId, defaultOrderId]);
+
   const selectedOrder = useMemo(
     () =>
-      orders.find((o) => o.id === selectedOrderId) || {
-        id: "QAOS-2026-001",
+      orders.find((o) => o.id === effectiveOrderId) || {
+        id: effectiveOrderId || "QAOS-2026-001",
         customer: "PT Indokoin Semesta",
         contact: "Bpk. Haryanto",
         phone: "0812-1314-1516",
@@ -91,15 +102,29 @@ export default function CreateDocumentModal({
         total: 6450000,
         status: "Produksi",
       },
-    [orders, selectedOrderId]
+    [orders, effectiveOrderId]
   );
 
-  // Generate nomor dokumen otomatis sesuai tipe
+  // Hitung nomor urut KHUSUS per kelompok jenis dokumen (QTN sendiri, INV-DP sendiri, INV-PL sendiri, SJ sendiri)
   const docNumber = useMemo(() => {
     const year = new Date().getFullYear();
-    const seq = String((orders.length || 4) + 1).padStart(3, "0");
-    return `${activeDocMeta.prefix}-${year}-${seq}`;
-  }, [activeDocMeta, orders.length]);
+    const prefixWithYear = `${activeDocMeta.prefix}-${year}-`;
+
+    const latestSequence = existingDocuments.reduce((latest, document) => {
+      const rawNumber = String(
+        document.document_number || document.documentNumber || ""
+      ).toUpperCase();
+
+      if (!rawNumber.startsWith(prefixWithYear)) return latest;
+
+      const sequence = parseInt(rawNumber.slice(prefixWithYear.length), 10);
+      return Number.isFinite(sequence) ? Math.max(latest, sequence) : latest;
+    }, 0);
+
+    const nextNumber = latestSequence + 1;
+    const seq = String(nextNumber).padStart(3, "0");
+    return `${prefixWithYear}${seq}`;
+  }, [activeDocMeta, existingDocuments]);
 
   if (!isOpen) return null;
 
@@ -132,7 +157,6 @@ export default function CreateDocumentModal({
         className="doc-modal-container"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* HEADER */}
         <div className="doc-modal-header">
           <div>
             <h2>Buat Dokumen Baru</h2>
@@ -152,7 +176,6 @@ export default function CreateDocumentModal({
         </div>
 
         <form onSubmit={handleSubmit}>
-          {/* 1. PILIH JENIS DOKUMEN */}
           <div className="doc-section">
             <label className="doc-section-label">
               1. PILIH JENIS DOKUMEN <span>*</span>
@@ -187,7 +210,6 @@ export default function CreateDocumentModal({
             </div>
           </div>
 
-          {/* 2. HUBUNGKAN KE PESANAN */}
           <div className="doc-section">
             <label className="doc-section-label" htmlFor="doc-order-select">
               2. HUBUNGKAN KE PESANAN <span>*</span>
@@ -196,7 +218,7 @@ export default function CreateDocumentModal({
             <select
               id="doc-order-select"
               className="doc-select-order"
-              value={selectedOrderId}
+              value={effectiveOrderId}
               onChange={(e) => setSelectedOrderId(e.target.value)}
             >
               {(orders.length > 0 ? orders : [selectedOrder]).map((ord) => (
@@ -207,7 +229,6 @@ export default function CreateDocumentModal({
               ))}
             </select>
 
-            {/* PREVIEW RINGKASAN PO */}
             <div className="doc-po-preview">
               <div className="doc-po-left">
                 <div className="doc-po-badge">PO</div>
@@ -228,14 +249,13 @@ export default function CreateDocumentModal({
                 <div>
                   <small>STATUS</small>
                   <span className="doc-po-status">
-                    • {selectedOrder.status}
+                    - {selectedOrder.status}
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* 3. PENGATURAN DETAIL DOKUMEN */}
           <div className="doc-section">
             <label className="doc-section-label">
               3. PENGATURAN DETAIL DOKUMEN
@@ -278,7 +298,6 @@ export default function CreateDocumentModal({
               />
             </div>
 
-            {/* OPSI TANDA TANGAN & STEMPEL DIGITAL */}
             <div className="doc-field" style={{ marginTop: "12px" }}>
               <label
                 style={{
@@ -307,7 +326,6 @@ export default function CreateDocumentModal({
             </div>
           </div>
 
-          {/* FOOTER */}
           <div className="doc-modal-footer">
             <button
               type="button"

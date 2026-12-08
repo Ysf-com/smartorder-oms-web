@@ -1,0 +1,625 @@
+.documents-page {
+  padding: 4px 0 28px;
+}
+
+.documents-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.documents-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #0284c7;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  padding: 3px 9px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+
+.documents-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.documents-header p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+/* TOMBOL + BUAT DOKUMEN (GRADASI NAVY GELAP KE CYAN SEPERTI + TAMBAH PESANAN) */
+.btn-doc-gradient {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: linear-gradient(95deg, #232559 0%, #2b6cb0 55%, #38a3d1 100%);
+  background-size: 140% 100%;
+  background-position: 0% 50%;
+  color: #ffffff;
+  border: none;
+  border-radius: 14px;
+  padding: 12px 22px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(35, 37, 89, 0.22);
+  transition: background-position 0.35s ease, transform 0.2s ease,
+    box-shadow 0.25s ease, filter 0.2s ease;
+}
+
+.btn-doc-gradient:hover {
+  background-position: 100% 50%;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(43, 108, 176, 0.32);
+  filter: brightness(1.04);
+}
+
+.btn-doc-gradient:active {
+  transform: translateY(0);
+}
+
+/* ANIMASI RUNNING GRADIENT BORDER PADA 4 KARTU STATISTIK */
+@property --doc-border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes docSpinBorder {
+  to {
+    --doc-border-angle: 360deg;
+  }
+}
+
+.documents-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.doc-stat-card {
+  position: relative;
+  text-align: left;
+  font-family: inherit;
+  border-radius: 16px;
+  padding: 18px 20px;
+  background:
+    linear-gradient(#ffffff, #ffffff) padding-box,
+    conic-gradient(
+      from var(--doc-border-angle),
+      #e2e8f0 0%,
+      #e2e8f0 55%,
+      #06b6d4 72%,
+      #2563eb 86%,
+      #1e1b4b 96%,
+      #e2e8f0 100%
+    ) border-box;
+  border: 1.5px solid transparent;
+  animation: docSpinBorder 4.5s linear infinite;
+  cursor: default;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.doc-stat-card:nth-child(2) {
+  animation-delay: -1.1s;
+}
+
+.doc-stat-card:nth-child(3) {
+  animation-delay: -2.2s;
+}
+
+.doc-stat-card:nth-child(4) {
+  animation-delay: -3.3s;
+}
+
+.doc-stat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.doc-stat-top span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.doc-stat-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.doc-stat-icon.purple {
+  background: #ede9fe;
+  color: #7c3aed;
+}
+
+.doc-stat-icon.blue {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.doc-stat-icon.indigo {
+  background: #e0e7ff;
+  color: #4f46e5;
+}
+
+.doc-stat-icon.amber {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.doc-stat-number {
+  display: block;
+  font-size: 26px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+
+.doc-stat-card p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.doc-stat-card .trend-up {
+  color: #7c3aed;
+  font-weight: 600;
+}
+
+.doc-stat-card .trend-blue {
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.doc-stat-card .trend-indigo {
+  color: #4f46e5;
+  font-weight: 600;
+}
+
+.doc-stat-card .trend-amber {
+  color: #d97706;
+  font-weight: 600;
+}
+
+/* TABLE CARD */
+.documents-table-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+/* TOOLBAR SEARCH + DROPDOWN + RESET */
+.doc-filter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.doc-toolbar-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.doc-total-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #ede9fe;
+  color: #3730a3;
+}
+
+.doc-toolbar-title p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.doc-controls-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.doc-pill-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 9px 14px;
+  width: 230px;
+  color: #94a3b8;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.doc-pill-search:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.doc-pill-search input {
+  border: none;
+  background: transparent;
+  width: 100%;
+  font-size: 13px;
+  color: #0f172a;
+  outline: none;
+}
+
+/* TOMBOL PILIH TANGGAL KALENDER */
+.doc-pill-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.doc-pill-date:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.doc-pill-date.has-date {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.doc-pill-date svg {
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+.doc-pill-date input[type="date"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.doc-date-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.doc-date-clear:hover {
+  background: #bfdbfe;
+}
+
+.documents-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.doc-pill-select {
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+.doc-pill-select:hover,
+.doc-pill-select:focus {
+  border-color: #cbd5e1;
+}
+
+.doc-pill-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 9px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.doc-pill-reset:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.doc-pill-reset.has-filter {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+/* TABEL & PENGELOMPOKAN TANGGAL */
+.documents-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.documents-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.documents-table th {
+  padding: 12px 20px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.doc-date-group-row td {
+  background: #f8fafc;
+  padding: 9px 20px;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.doc-date-group-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.doc-date-group-header svg {
+  color: #2563eb;
+}
+
+.doc-date-group-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  background: #e2e8f0;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.documents-table td {
+  padding: 14px 20px;
+  font-size: 13px;
+  color: #1e293b;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.documents-table tbody tr:not(.doc-date-group-row):hover {
+  background: #f8fafc;
+}
+
+.doc-num-cell {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.doc-order-cell {
+  font-weight: 600;
+  color: #334155;
+}
+
+.doc-customer-cell {
+  color: #334155;
+}
+
+.doc-date-cell {
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+.doc-type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.doc-type-pill.blue {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.doc-type-pill.indigo {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.doc-type-pill.amber {
+  background: #fffbeb;
+  color: #d97706;
+}
+
+.doc-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.doc-status-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.btn-doc-view {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-doc-view:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.documents-table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.documents-pagination {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.documents-pagination button {
+  min-width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.documents-pagination button.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.documents-pagination button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.documents-state-box {
+  padding: 40px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.documents-state-box.error {
+  color: #dc2626;
+}
+
+@media (max-width: 960px) {
+  .documents-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .documents-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .doc-filter-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .doc-pill-search {
+    width: 100%;
+  }
+}

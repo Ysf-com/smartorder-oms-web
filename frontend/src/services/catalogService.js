@@ -1,0 +1,48 @@
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+
+async function request(endpoint, options = {}) {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+    ...options,
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || "Terjadi kesalahan pada server katalog.");
+  }
+
+  return data;
+}
+
+export const catalogApi = {
+  getAll: () => request("/catalog"),
+
+  createProduct: (payload) =>
+    request("/catalog/products", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateProduct: (id, payload) =>
+    request(`/catalog/products/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  addPrintConfig: (productId, payload) =>
+    request(`/catalog/products/${productId}/print-configs`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  saveColor: (payload) =>
+    request("/catalog/colors", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};

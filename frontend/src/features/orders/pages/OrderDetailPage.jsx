@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
   Pencil,
@@ -22,6 +22,7 @@ import ActionFeedbackModal from "../../../components/common/ActionFeedbackModal"
 import CreateDocumentModal from "../../documents/components/createDocumentModal";
 import EditOrderModal from "../components/EditOrderModal";
 import {
+  getDocumentsApi,
   createDocumentApi,
   downloadDocumentPdfApi,
 } from "../../../services/documentService";
@@ -88,7 +89,8 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
   };
 
   const [currentOrder, setCurrentOrder] = useState(initialData);
-  const [activeModal, setActiveModal] = useState(null); // "status" | "edit" | "document" | "payment"
+  const [allDocuments, setAllDocuments] = useState([]);
+  const [activeModal, setActiveModal] = useState(null);
   const [selectedStatus, setSelectedStatus] = useState(initialData.status);
 
   const [feedback, setFeedback] = useState({
@@ -98,6 +100,30 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
     message: "",
     badgeText: "",
   });
+
+  const fetchAllDocuments = useCallback(async () => {
+    try {
+      const data = await getDocumentsApi();
+      return Array.isArray(data) ? data : data?.documents || [];
+    } catch {
+      // Abaikan jika gagal memuat daftar dokumen latar belakang
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadDocuments = async () => {
+      const documents = await fetchAllDocuments();
+      if (isActive && documents) setAllDocuments(documents);
+    };
+
+    void loadDocuments();
+    return () => {
+      isActive = false;
+    };
+  }, [fetchAllDocuments]);
 
   const showFeedbackModal = (variant, title, message, badgeText = "") => {
     setFeedback({
@@ -159,7 +185,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
           ? "Lengan Panjang"
           : "",
         customPosition:
-        updatedFromModal.customPosition || updatedFromModal.printPosition
+          updatedFromModal.customPosition || updatedFromModal.printPosition
             ? "Custom Posisi (Bebas / Kustomisasi Area Cetak)"
             : `Katalog Posisi ${updatedFromModal.printPosition}`,
       };
@@ -192,6 +218,8 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
     try {
       const result = await createDocumentApi(payload);
       setActiveModal(null);
+      const documents = await fetchAllDocuments();
+      if (documents) setAllDocuments(documents);
 
       showFeedbackModal(
         "success",
@@ -217,7 +245,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
 
   return (
     <PageTransition className="detail-page">
-      {/* 1. Navigasi Atas & Tombol Aksi */}
       <motion.div variants={item} className="detail-top-nav">
         <button
           type="button"
@@ -249,7 +276,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         </div>
       </motion.div>
 
-      {/* 2. Judul ID Pesanan & Badge Status */}
       <motion.div variants={item} className="detail-header-row">
         <div>
           <span className="order-eyebrow">ORDER DETAIL</span>
@@ -262,11 +288,8 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         <StatusBadge status={currentOrder.status} />
       </motion.div>
 
-      {/* 3. Konten Utama 2 Kolom */}
       <motion.div variants={item} className="detail-grid">
-        {/* KOLOM KIRI */}
         <div className="detail-col-left">
-          {/* Card Informasi Pelanggan */}
           <section className="detail-card">
             <div className="detail-card-head">
               <div>
@@ -312,7 +335,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
             </div>
           </section>
 
-          {/* Card Rincian Produk */}
           <section className="detail-card">
             <div className="detail-card-head">
               <div>
@@ -385,7 +407,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
             </div>
           </section>
 
-          {/* Card Order Tracker */}
           <section className="detail-card">
             <div className="detail-card-head">
               <div>
@@ -451,9 +472,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
           </section>
         </div>
 
-        {/* KOLOM KANAN */}
         <div className="detail-col-right">
-          {/* Card Ringkasan Pembayaran */}
           <section className="detail-card">
             <div className="detail-card-head">
               <div>
@@ -512,7 +531,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
             </button>
           </section>
 
-          {/* Card Deadline Pesanan */}
           <section className="detail-card deadline-card">
             <div className="card-title-with-icon">
               <Clock size={15} color="#D97706" />
@@ -526,7 +544,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
             </p>
           </section>
 
-          {/* Card Prediksi Waktu Produksi (AI) */}
           <section className="detail-card">
             <div className="ai-card-header">
               <div className="ai-title">
@@ -554,9 +571,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         </div>
       </motion.div>
 
-      {/* ================= MODALS ================= */}
-
-      {/* 1. Modal Perbarui Status */}
       {activeModal === "status" && (
         <div className="modal-backdrop" onClick={() => setActiveModal(null)}>
           <div
@@ -617,16 +631,15 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         </div>
       )}
 
-      {/* 2. Modal Buat Dokumen */}
       <CreateDocumentModal
         isOpen={activeModal === "document"}
         onClose={() => setActiveModal(null)}
         orders={[currentOrder]}
+        existingDocuments={allDocuments}
         defaultOrderId={currentOrder.id}
         onSubmitDocument={handleCreateDocument}
       />
 
-      {/* 3. Modal Edit Detail Pesanan */}
       <EditOrderModal
         key={activeModal === "edit" ? currentOrder.id : "closed"}
         isOpen={activeModal === "edit"}
@@ -638,7 +651,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         onSaveOrder={handleSaveEditOrder}
       />
 
-      {/* 4. Modal Riwayat Pembayaran */}
       {activeModal === "payment" && (
         <div className="modal-backdrop" onClick={() => setActiveModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
@@ -678,7 +690,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         </div>
       )}
 
-      {/* 5. Modal Feedback Interaktif (Centang Hijau / Error) */}
       <ActionFeedbackModal
         isOpen={feedback.isOpen}
         onClose={() => setFeedback((prev) => ({ ...prev, isOpen: false }))}

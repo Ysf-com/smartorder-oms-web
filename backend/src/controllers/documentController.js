@@ -8,12 +8,11 @@ const PREFIX_MAP = {
   surat_jalan: "SJ",
 };
 
-// Helper menghasilkan nomor dokumen unik otomatis (misal: QTN-2026-001, QTN-2026-002)
 async function generateUniqueDocNumber(type, requestedNumber) {
   const year = new Date().getFullYear();
   const prefix = `${PREFIX_MAP[type] || "DOC"}-${year}-`;
 
-  if (requestedNumber) {
+  if (requestedNumber && requestedNumber.startsWith(prefix)) {
     const check = await pool.query(
       "SELECT 1 FROM documents WHERE document_number = $1",
       [requestedNumber]
@@ -24,24 +23,22 @@ async function generateUniqueDocNumber(type, requestedNumber) {
   }
 
   const res = await pool.query(
-    "SELECT document_number FROM documents WHERE document_number LIKE $1 ORDER BY id DESC LIMIT 1",
+    "SELECT document_number FROM documents WHERE document_number LIKE $1",
     [`${prefix}%`]
   );
 
-  let nextSeq = 1;
-  if (res.rows.length > 0) {
-    const lastNum = res.rows[0].document_number;
-    const parts = lastNum.split("-");
-    const lastSeq = parseInt(parts[parts.length - 1], 10);
-    if (!Number.isNaN(lastSeq)) {
-      nextSeq = lastSeq + 1;
+  let maxSeq = 0;
+  for (const row of res.rows) {
+    const tail = row.document_number.slice(prefix.length);
+    const parsed = parseInt(tail, 10);
+    if (!Number.isNaN(parsed) && parsed > maxSeq) {
+      maxSeq = parsed;
     }
   }
 
-  return `${prefix}${String(nextSeq).padStart(3, "0")}`;
+  return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
 }
 
-// GET /api/documents - Ambil daftar semua dokumen
 const getAllDocuments = async (req, res) => {
   try {
     const result = await pool.query(
@@ -54,7 +51,6 @@ const getAllDocuments = async (req, res) => {
   }
 };
 
-// POST /api/documents - Simpan dokumen baru ke PostgreSQL
 const createDocument = async (req, res) => {
   try {
     const {
@@ -139,7 +135,6 @@ const createDocument = async (req, res) => {
   }
 };
 
-// GET /api/documents/:id/download - Generate & download file PDF
 const downloadDocumentPdf = async (req, res) => {
   try {
     const { id } = req.params;
@@ -158,8 +153,31 @@ const downloadDocumentPdf = async (req, res) => {
   }
 };
 
+const deleteDocument = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query(
+      "DELETE FROM documents WHERE id = $1 RETURNING id, document_number",
+      [id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: "Dokumen tidak ditemukan" });
+    }
+
+    res.json({
+      message: `Dokumen ${result.rows[0].document_number} berhasil dihapus`,
+      deleted: result.rows[0],
+    });
+  } catch (err) {
+    console.error("Error deleteDocument:", err);
+    res.status(500).json({ message: "Gagal menghapus dokumen" });
+  }
+};
+
 module.exports = {
   getAllDocuments,
   createDocument,
   downloadDocumentPdf,
+  deleteDocument,
 };

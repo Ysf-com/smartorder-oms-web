@@ -2,7 +2,12 @@ import { useState } from "react";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 
-export default function MainLayout({ activeMenu, onMenuChange, children }) {
+export default function MainLayout({
+  activeMenu,
+  onMenuChange,
+  orderCount = 0,
+  children,
+}) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   const handleSelectMenu = (menu) => {
@@ -15,6 +20,7 @@ export default function MainLayout({ activeMenu, onMenuChange, children }) {
       <Sidebar
         activeMenu={activeMenu}
         onMenuChange={handleSelectMenu}
+        orderCount={orderCount}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
       />

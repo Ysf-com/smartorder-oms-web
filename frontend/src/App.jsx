@@ -7,6 +7,8 @@ import ResetPasswordPage from "./pages/ResetPasswordPage";
 import MainLayout from "./components/layout/MainLayout";
 import OrderListPage from "./features/orders/pages/OrderListPage";
 import OrderDetailPage from "./features/orders/pages/OrderDetailPage";
+import DocumentsPage from "./features/documents/pages/DocumentsPage";
+import CatalogPage from "./features/catalog/pages/CatalogPage";
 import { orderApi } from "./services/orderService";
 import "./App.css";
 
@@ -97,9 +99,17 @@ function OrdersWorkspace() {
     );
   };
 
-  return (
-    <MainLayout activeMenu={activeMenu} onMenuChange={handleMenuChange}>
-      {selectedOrder ? (
+  const renderContent = () => {
+    if (activeMenu === "Dokumen") {
+      return <DocumentsPage orders={orders} />;
+    }
+
+    if (activeMenu === "Katalog Produk") {
+      return <CatalogPage />;
+    }
+
+    if (selectedOrder) {
+      return (
         <OrderDetailPage
           order={selectedOrder}
           onBack={() => {
@@ -108,18 +118,30 @@ function OrdersWorkspace() {
           }}
           onUpdateOrder={handleUpdateOrder}
         />
-      ) : (
-        <OrderListPage
-          orders={orders}
-          loading={loadingOrders}
-          error={ordersError}
-          onRetry={fetchOrders}
-          onSelectOrder={handleSelectOrder}
-          onCreateOrder={() =>
-            alert("Fitur Tambah Pesanan (Parser AI WhatsApp) akan segera dihubungkan.")
-          }
-        />
-      )}
+      );
+    }
+
+    return (
+      <OrderListPage
+        orders={orders}
+        loading={loadingOrders}
+        error={ordersError}
+        onRetry={fetchOrders}
+        onSelectOrder={handleSelectOrder}
+        onCreateOrder={() =>
+          alert("Fitur Tambah Pesanan (Parser AI WhatsApp) akan segera dihubungkan.")
+        }
+      />
+    );
+  };
+
+  return (
+    <MainLayout
+      activeMenu={activeMenu}
+      onMenuChange={handleMenuChange}
+      orderCount={orders.length}
+    >
+      {renderContent()}
     </MainLayout>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -11,26 +12,42 @@ import {
   ChevronLeft,
   X,
 } from "lucide-react";
+import { useAuth } from "../../context/useAuth";
 import logoQaos from "../../assets/logo-qaos.png";
-
-const mainMenus = [
-  { label: "Dashboard", icon: LayoutDashboard },
-  { label: "Pesanan", icon: ShoppingBag, count: 5 },
-  { label: "Dokumen", icon: FileText },
-  { label: "Katalog Produk", icon: Package },
-];
 
 export default function Sidebar({
   activeMenu,
   onMenuChange,
+  orderCount = 0,
   isMobileOpen = false,
   onCloseMobile,
 }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+
+  const mainMenus = [
+    { label: "Dashboard", icon: LayoutDashboard },
+    { label: "Pesanan", icon: ShoppingBag, count: orderCount },
+    { label: "Dokumen", icon: FileText },
+    { label: "Katalog Produk", icon: Package },
+  ];
+
+  const handleConfirmLogout = async () => {
+    try {
+      await logout?.();
+    } finally {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      setShowLogoutConfirm(false);
+      onCloseMobile?.();
+      navigate("/login", { replace: true });
+    }
+  };
 
   return (
     <>
-      {/* BACKDROP GELAP UNTUK MOBILE */}
       {isMobileOpen && (
         <div
           className="sidebar-mobile-backdrop"
@@ -44,7 +61,6 @@ export default function Sidebar({
           isMobileOpen ? "mobile-open" : ""
         }`}
       >
-        {/* TOMBOL BUKA-TUTUP SIDEBAR (DESKTOP) */}
         <button
           type="button"
           className="sidebar-toggle-btn"
@@ -55,7 +71,6 @@ export default function Sidebar({
           <ChevronLeft size={14} strokeWidth={2.5} />
         </button>
 
-        {/* TOMBOL TUTUP DRAWER (MOBILE) */}
         <button
           type="button"
           className="sidebar-mobile-close"
@@ -65,7 +80,6 @@ export default function Sidebar({
           <X size={16} />
         </button>
 
-        {/* BRAND */}
         <div className="sidebar-header">
           <div className="brand-logo">
             <img src={logoQaos} alt="Logo PT QA'OS Kreasi Indonesia" />
@@ -79,7 +93,6 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* MAIN MENU */}
         <div className="sidebar-section">
           <p className="sidebar-label">MENU UTAMA</p>
 
@@ -100,7 +113,7 @@ export default function Sidebar({
 
                   <span className="sidebar-item-label">{item.label}</span>
 
-                  {item.count && (
+                  {typeof item.count === "number" && item.count > 0 && (
                     <span className="sidebar-count">{item.count}</span>
                   )}
                 </button>
@@ -109,7 +122,6 @@ export default function Sidebar({
           </nav>
         </div>
 
-        {/* PREFERENCES */}
         <div className="sidebar-section preference-section">
           <p className="sidebar-label">PREFERENSI</p>
 
@@ -126,7 +138,6 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* BOTTOM AREA */}
         <div className="sidebar-bottom">
           <div className="help-card">
             <div className="help-icon">
@@ -146,6 +157,7 @@ export default function Sidebar({
           <button
             type="button"
             className="sidebar-item logout"
+            onClick={() => setShowLogoutConfirm(true)}
             title={isCollapsed ? "Keluar" : undefined}
           >
             <LogOut size={17} strokeWidth={1.8} className="sidebar-icon" />
@@ -153,6 +165,124 @@ export default function Sidebar({
           </button>
         </div>
       </aside>
+
+      {showLogoutConfirm && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1200,
+            background: "rgba(15, 23, 42, 0.45)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+          }}
+          onClick={() => setShowLogoutConfirm(false)}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "380px",
+              background: "#ffffff",
+              borderRadius: "18px",
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 24px 48px -12px rgba(15, 23, 42, 0.22)",
+              padding: "24px",
+              textAlign: "center",
+            }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="logout-confirm-title"
+          >
+            <div
+              style={{
+                width: "46px",
+                height: "46px",
+                borderRadius: "14px",
+                background: "#fef2f2",
+                border: "1px solid #fee2e2",
+                color: "#dc2626",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: "14px",
+              }}
+            >
+              <LogOut size={20} />
+            </div>
+
+            <h3
+              id="logout-confirm-title"
+              style={{
+                margin: "0 0 8px",
+                fontSize: "17px",
+                fontWeight: 700,
+                color: "#0f172a",
+              }}
+            >
+              Keluar dari Workspace?
+            </h3>
+
+            <p
+              style={{
+                margin: "0 0 20px",
+                fontSize: "13px",
+                lineHeight: 1.55,
+                color: "#475569",
+              }}
+            >
+              Sesi akun admin Anda akan diakhiri dan Anda perlu masuk kembali
+              untuk mengakses sistem.
+            </p>
+
+            <div style={{ display: "flex", gap: "10px" }}>
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                style={{
+                  flex: 1,
+                  height: "40px",
+                  borderRadius: "11px",
+                  border: "1px solid #e2e8f0",
+                  background: "#ffffff",
+                  color: "#475569",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Batal
+              </button>
+
+              <button
+                type="button"
+                onClick={handleConfirmLogout}
+                style={{
+                  flex: 1,
+                  height: "40px",
+                  borderRadius: "11px",
+                  border: "none",
+                  background: "linear-gradient(135deg, #ef4444 0%, #dc2626 100%)",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "6px",
+                }}
+              >
+                <LogOut size={14} />
+                Ya, Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
