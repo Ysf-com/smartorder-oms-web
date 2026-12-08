@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const {
+  createOrder,
   getAllOrders,
   getOrderCatalog,
   getOrderById,
@@ -8,6 +9,7 @@ const {
   updateOrderDetails,
 } = require("../controllers/orderController");
 
+router.post("/", createOrder);
 router.get("/", getAllOrders);
 router.get("/catalog", getOrderCatalog);
 router.get("/:id", getOrderById);

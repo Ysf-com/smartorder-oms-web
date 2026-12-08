@@ -550,18 +550,17 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
                 <Sparkles size={16} color="#20B77E" />
                 <span>Prediksi Waktu Produksi</span>
               </div>
-              <span className="ai-badge-ontime">• Tepat Waktu</span>
+              <span className="ai-badge-ontime">{currentOrder.aiEstimationDays ? "• Tepat Waktu" : "• Belum tersedia"}</span>
             </div>
 
             <span className="ai-est-label">
               Estimasi Pengerjaan (AI Estimation)
             </span>
             <strong className="ai-est-days">
-              {currentOrder.aiEstimationDays} Hari Kerja
+              {currentOrder.aiEstimationDays ? `${currentOrder.aiEstimationDays} Hari Kerja` : "Menunggu prediksi"}
             </strong>
             <p className="ai-est-finish">
-              Selesai pada {currentOrder.aiFinishDate} •{" "}
-              <strong>{currentOrder.aiDiffText}</strong>
+              {currentOrder.aiEstimationDays ? <>Selesai pada {currentOrder.aiFinishDate} • <strong>{currentOrder.aiDiffText}</strong></> : "Prediksi AI belum tersedia untuk pesanan ini."}
             </p>
 
             <div className="ai-load-note">

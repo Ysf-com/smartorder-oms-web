@@ -19,7 +19,7 @@ const PRODUCTS = [
       'Bahan katun combed adem, menyerap keringat, dan cocok untuk berbagai teknik sablon.',
     starting_price: '50000.00',
     estimated_lead_days: 7,
-    grosir_min_qty: 12,
+    min_grosir_qty: 12,
     is_active: true,
   },
   {
@@ -29,7 +29,7 @@ const PRODUCTS = [
       'Kaos polo berkerah bahan Lacoste Cotton Pique dan Polyester, cocok untuk sablon maupun bordir komputer.',
     starting_price: '61000.00',
     estimated_lead_days: 10,
-    grosir_min_qty: 12,
+    min_grosir_qty: 12,
     is_active: true,
   },
   {
@@ -39,7 +39,7 @@ const PRODUCTS = [
       'Jersey olahraga bahan Dryfit Grade A dan Embos Topo dengan penetapan harga kustom per desain.',
     starting_price: null,
     estimated_lead_days: 14,
-    grosir_min_qty: 12,
+    min_grosir_qty: 12,
     is_active: true,
   },
   {
@@ -48,7 +48,7 @@ const PRODUCTS = [
     description: 'Topi bahan Baseball All Size, mendukung sablon 1T–3T dan bordir komputer.',
     starting_price: '39000.00',
     estimated_lead_days: 7,
-    grosir_min_qty: 12,
+    min_grosir_qty: 12,
     is_active: true,
   },
   {
@@ -58,7 +58,7 @@ const PRODUCTS = [
       'Tote bag bahan Kanvas dengan penutup velcro dalam ukuran 25x35 cm hingga 35x40 cm.',
     starting_price: '27000.00',
     estimated_lead_days: 7,
-    grosir_min_qty: 12,
+    min_grosir_qty: 12,
     is_active: true,
   },
   {
@@ -68,7 +68,7 @@ const PRODUCTS = [
       'Tote bag bahan Kanvas dengan penutup resleting (zipper) dalam ukuran 25x35 cm hingga 35x40 cm.',
     starting_price: '33000.00',
     estimated_lead_days: 7,
-    grosir_min_qty: 12,
+    min_grosir_qty: 12,
     is_active: true,
   },
 ];
@@ -82,12 +82,29 @@ const EXACT_SLEEVE_BY_LOWER = new Map(
     'Long Sleeve',
     'Long Sleeve Anak',
     'Rib Long Sleeve',
-    'Raglan',
+    'Raglan Long Sleeve',
+    'Raglan Short Sleeve',
+    'Raglan 3/4',
     'None',
     'NA',
     'lainnya',
   ].map((label) => [label.toLowerCase(), label])
 );
+
+const CATALOG_SLEEVE_TYPES = [
+  'Short Sleeve',
+  'Short Sleeve Anak',
+  'Short Sleeve Oversize',
+  'Short Sleeve Slimfit',
+  'Long Sleeve',
+  'Long Sleeve Anak',
+  'Rib Long Sleeve',
+  'Raglan Long Sleeve',
+  'Raglan Short Sleeve',
+  'Raglan 3/4',
+  'None',
+  'lainnya',
+];
 
 const normalizeSleeve = (sleeve) => {
   if (!sleeve) return 'None';
@@ -95,6 +112,7 @@ const normalizeSleeve = (sleeve) => {
   if (s === 'none' || s === 'na' || s === 'null') return 'None';
   if (s === 'short' || s === 'lengan pendek') return 'Short Sleeve';
   if (s === 'long' || s === 'lengan panjang') return 'Long Sleeve';
+  if (s === 'raglan') return 'Raglan Short Sleeve';
   return EXACT_SLEEVE_BY_LOWER.get(s) || 'None';
 };
 
@@ -253,10 +271,10 @@ const PRINT_CONFIGS_BY_PRODUCT = {
   ],
   JERSEY: [
     {
-      code: 'A.custom',
-      custom_method: 'Sablon DTF',
-      print_details: 'posisi kustom lainnya',
-      is_custom_price: true,
+      code: 'FULL_PRINT',
+      custom_method: 'Jersey',
+      print_details: 'Full print',
+      is_custom_price: false,
       is_active: true,
     },
   ],
@@ -283,10 +301,24 @@ const PRINT_CONFIGS_BY_PRODUCT = {
       is_active: true,
     },
     {
-      code: 'BORDIR_1T',
+      code: '1T',
       custom_method: 'Bordir Komputer',
       print_details: 'Bordir 1 Titik (Topi)',
-      is_custom_price: false,
+      is_custom_price: true,
+      is_active: true,
+    },
+    {
+      code: '2T',
+      custom_method: 'Bordir Komputer',
+      print_details: 'Bordir 2 Titik (Topi)',
+      is_custom_price: true,
+      is_active: true,
+    },
+    {
+      code: '3T',
+      custom_method: 'Bordir Komputer',
+      print_details: 'Bordir 3 Titik (Topi)',
+      is_custom_price: true,
       is_active: true,
     },
     {
@@ -300,6 +332,9 @@ const PRINT_CONFIGS_BY_PRODUCT = {
   TOTEBAG_VELCRO: TOTEBAG_PRINT_CONFIGS,
   TOTEBAG_ZIPPER: TOTEBAG_PRINT_CONFIGS,
 };
+
+const printConfigKey = (productCode, customMethod, code) =>
+  `${productCode}:${customMethod}:${code}`;
 
 // 36 warna resmi Master Data Katalog Produk OMS PT QA'OS + lainnya
 const PRODUCT_COLORS = [
@@ -373,9 +408,16 @@ function createEmptyState() {
     records: {
       users: [],
       products: [],
+      materials: [],
+      sleeve_types: [],
+      sizes: [],
       product_print_configs: [],
+      print_configs: [],
       product_colors: [],
       product_allowed_colors: [],
+      product_color_links: [],
+      product_materials: [],
+      product_available_sizes: [],
       size_surcharges: [],
       product_price_rules: [],
       orders: [],
@@ -427,6 +469,19 @@ function addUniqueColorPairs(list, pairs) {
   return merged;
 }
 
+function addUniquePairs(list, pairs, rightKey) {
+  const seen = new Set(list.map((pair) => `${pair.product_id}:${pair[rightKey]}`));
+  const merged = [...list];
+  for (const pair of pairs) {
+    const key = `${pair.product_id}:${pair[rightKey]}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(pair);
+    }
+  }
+  return merged;
+}
+
 // Generate every valid combination across products, print configs, materials, sleeves, sizes & tiers
 function buildPriceRuleTemplates() {
   const rules = [];
@@ -437,7 +492,8 @@ function buildPriceRuleTemplates() {
     sleeve_type,
     size_code,
     price_tier,
-    unit_price
+    selling_price,
+    custom_method = null
   ) => {
     rules.push({
       productCode,
@@ -446,7 +502,8 @@ function buildPriceRuleTemplates() {
       sleeve_type,
       size_code,
       price_tier,
-      unit_price: Number(unit_price).toFixed(2),
+      custom_method,
+      selling_price: Number(selling_price).toFixed(2),
     });
   };
 
@@ -535,16 +592,24 @@ function buildPriceRuleTemplates() {
   }
 
   // 3. TOPI — Baseball (None, All Size, Sablon 1T/2T/3T & Bordir 1T)
-  const topiPrices = {
-    '1T': 39000,
-    '2T': 44000,
-    '3T': 49000,
-    BORDIR_1T: 54000,
-  };
+  const topiPrices = [
+    { code: '1T', method: 'Sablon DTF', price: 39000 },
+    { code: '2T', method: 'Sablon DTF', price: 44000 },
+    { code: '3T', method: 'Sablon DTF', price: 49000 },
+  ];
   for (const tier of tiers) {
     const tierOffset = tier === 'SATUAN' ? 10000 : 0;
-    for (const [tCode, price] of Object.entries(topiPrices)) {
-      addRule('TOPI', tCode, 'Baseball', 'None', 'All Size', tier, price + tierOffset);
+    for (const option of topiPrices) {
+      addRule('TOPI', option.code, 'Baseball', 'None', 'All Size', tier,
+        option.price + tierOffset, option.method);
+    }
+  }
+
+  // Temporary Jersey wholesale defaults use historical selling prices from UMKM orders.
+  // Dryfit Grade A uses the most common observed price; Embos Topo has one observed price.
+  for (const [material, price] of [['Dryfit Grade A', 80000], ['Embos Topo', 150000]]) {
+    for (const size of ['S', 'M', 'L', 'XL', '2XL', '3XL']) {
+      addRule('JERSEY', 'FULL_PRINT', material, 'Short Sleeve', size, 'GROSIR', price, 'Jersey');
     }
   }
 
@@ -587,43 +652,39 @@ async function seedUsers(client, tracked) {
   const seedAccounts = [
     {
       email: process.env.SEED_ADMIN_EMAIL || 'admin@qaoskreasi.id',
-      username: process.env.SEED_ADMIN_USERNAME || "Admin QA'OS",
+      name: process.env.SEED_ADMIN_USERNAME || "Admin QA'OS",
       role: 'ADMIN',
       plainPassword: process.env.SEED_ADMIN_PASSWORD || 'QaosAdmin#2026',
       createdAt: '2026-11-01T09:00:00+07:00',
     },
     {
       email: process.env.SEED_OWNER_EMAIL || 'owner@qaoskreasi.id',
-      username: process.env.SEED_OWNER_USERNAME || "Owner QA'OS",
+      name: process.env.SEED_OWNER_USERNAME || "Owner QA'OS",
       role: 'OWNER',
       plainPassword: process.env.SEED_OWNER_PASSWORD || 'QaosOwner#2026',
       createdAt: '2026-11-01T09:05:00+07:00',
     },
   ];
 
-  let adminUserId = null;
   for (const account of seedAccounts) {
     const passwordHash = await bcrypt.hash(account.plainPassword, saltRounds);
     const res = await client.query(
       `
-      INSERT INTO users (username, email, role, password_hash, is_active, created_at)
+      INSERT INTO users (name, email, role, password_hash, is_active, created_at)
       VALUES ($1, $2, $3, $4, true, $5)
       ON CONFLICT (email) DO UPDATE
-        SET username = EXCLUDED.username,
+        SET name = EXCLUDED.name,
             role = EXCLUDED.role,
             password_hash = EXCLUDED.password_hash,
             is_active = EXCLUDED.is_active
       RETURNING id, (xmax = 0) AS inserted
       `,
-      [account.username, account.email, account.role, passwordHash, account.createdAt]
+      [account.name, account.email, account.role, passwordHash, account.createdAt]
     );
 
     const row = res.rows[0];
     if (row.inserted) tracked.users.push(row.id);
-    if (account.role === 'ADMIN') adminUserId = row.id;
   }
-
-  return adminUserId;
 }
 
 async function normalizeLegacyCatalogRows(client) {
@@ -662,7 +723,7 @@ async function normalizeLegacyCatalogRows(client) {
       AND NOT EXISTS (
         SELECT 1 FROM product_price_rules existing
         WHERE existing.product_id = ppr.product_id
-          AND COALESCE(existing.print_config_id, 0) = COALESCE(ppr.print_config_id, 0)
+          AND COALESCE(existing.legacy_print_config_id, 0) = COALESCE(ppr.legacy_print_config_id, 0)
           AND existing.material_code = 'Baseball'
           AND existing.sleeve_type = ppr.sleeve_type
           AND existing.size_code = ppr.size_code
@@ -675,12 +736,13 @@ async function normalizeLegacyCatalogRows(client) {
 async function seedProductsAndConfigs(client, tracked) {
   const productIdByCode = new Map();
   const printConfigIdByKey = new Map();
+  const normalizedPrintConfigIdByKey = new Map();
 
   for (const prod of PRODUCTS) {
     const res = await client.query(
       `
       INSERT INTO products (
-        code, name, description, starting_price, estimated_lead_days, grosir_min_qty, is_active, updated_at
+        code, name, description, starting_price, estimated_lead_days, min_grosir_qty, is_active, updated_at
       )
       VALUES ($1, $2, $3, $4, $5, $6, $7, now())
       ON CONFLICT (code) DO UPDATE
@@ -688,7 +750,7 @@ async function seedProductsAndConfigs(client, tracked) {
             description = EXCLUDED.description,
             starting_price = EXCLUDED.starting_price,
             estimated_lead_days = EXCLUDED.estimated_lead_days,
-            grosir_min_qty = EXCLUDED.grosir_min_qty,
+            min_grosir_qty = EXCLUDED.min_grosir_qty,
             is_active = EXCLUDED.is_active,
             updated_at = now()
       RETURNING id, (xmax = 0) AS inserted
@@ -699,7 +761,7 @@ async function seedProductsAndConfigs(client, tracked) {
         prod.description,
         prod.starting_price,
         prod.estimated_lead_days,
-        prod.grosir_min_qty,
+        prod.min_grosir_qty,
         prod.is_active,
       ]
     );
@@ -711,18 +773,33 @@ async function seedProductsAndConfigs(client, tracked) {
     const configs = PRINT_CONFIGS_BY_PRODUCT[prod.code] || [];
     for (const cfg of configs) {
       const displayName = `${cfg.code} — ${cfg.print_details}`;
+      const masterRes = await client.query(
+        `INSERT INTO print_configs (
+           customization_code, custom_method, print_details, is_custom_price, is_active
+         )
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (customization_code, custom_method, print_details) DO UPDATE
+           SET is_custom_price = EXCLUDED.is_custom_price, is_active = EXCLUDED.is_active
+         RETURNING id, (xmax = 0) AS inserted`,
+        [cfg.code, cfg.custom_method, cfg.print_details, cfg.is_custom_price, cfg.is_active]
+      );
+      const normalizedPrintConfigId = masterRes.rows[0].id;
+      if (masterRes.rows[0].inserted) tracked.print_configs.push(normalizedPrintConfigId);
+
       const cfgRes = await client.query(
         `
         INSERT INTO product_print_configs (
-          product_id, code, custom_method, name, print_details, is_custom_price, is_active, updated_at
+          product_id, code, custom_method, name, print_details, is_custom_price, is_active,
+          print_config_id, updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, now())
-        ON CONFLICT (product_id, code) DO UPDATE
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+        ON CONFLICT (product_id, custom_method, code) DO UPDATE
           SET custom_method = EXCLUDED.custom_method,
               name = EXCLUDED.name,
               print_details = EXCLUDED.print_details,
               is_custom_price = EXCLUDED.is_custom_price,
               is_active = EXCLUDED.is_active,
+              print_config_id = EXCLUDED.print_config_id,
               updated_at = now()
         RETURNING id, (xmax = 0) AS inserted
         `,
@@ -734,26 +811,28 @@ async function seedProductsAndConfigs(client, tracked) {
           cfg.print_details,
           cfg.is_custom_price,
           cfg.is_active,
+          normalizedPrintConfigId,
         ]
       );
 
       const configId = cfgRes.rows[0].id;
       if (cfgRes.rows[0].inserted) tracked.product_print_configs.push(configId);
-      printConfigIdByKey.set(`${prod.code}:${cfg.code}`, configId);
+      const configKey = printConfigKey(prod.code, cfg.custom_method, cfg.code);
+      printConfigIdByKey.set(configKey, configId);
+      normalizedPrintConfigIdByKey.set(configKey, normalizedPrintConfigId);
     }
   }
 
-  return { productIdByCode, printConfigIdByKey };
+  return { productIdByCode, printConfigIdByKey, normalizedPrintConfigIdByKey };
 }
 
 async function seedColorsSizesAndAllowedColors(client, productIdByCode, tracked) {
-  const colorIdByCatalogNumber = new Map();
   const allColorIds = [];
 
   for (const color of PRODUCT_COLORS) {
     const res = await client.query(
       `
-      INSERT INTO product_colors (catalog_number, name, hex_code, is_active, updated_at)
+        INSERT INTO colors (catalog_number, name, hex_code, is_active, updated_at)
       VALUES ($1, $2, $3, $4, now())
       ON CONFLICT (name) DO UPDATE
         SET catalog_number = EXCLUDED.catalog_number,
@@ -768,10 +847,29 @@ async function seedColorsSizesAndAllowedColors(client, productIdByCode, tracked)
     const colorId = res.rows[0].id;
     if (res.rows[0].inserted) tracked.product_colors.push(colorId);
     allColorIds.push(colorId);
-    if (color.catalog_number !== null) {
-      colorIdByCatalogNumber.set(color.catalog_number, colorId);
-    }
   }
+
+  const jerseyColorRes = await client.query(
+    `INSERT INTO colors (catalog_number, name, hex_code, is_active, updated_at)
+     VALUES (NULL, 'Full Print', NULL, true, now())
+     ON CONFLICT (name) DO UPDATE SET is_active = true, updated_at = now()
+     RETURNING id, (xmax = 0) AS inserted`,
+  );
+  const jerseyColorId = jerseyColorRes.rows[0].id;
+  if (jerseyColorRes.rows[0].inserted) tracked.product_colors.push(jerseyColorId);
+  const jerseyId = productIdByCode.get('JERSEY');
+  const jerseyAllowedColor = await client.query(
+    `INSERT INTO product_allowed_colors (product_id, color_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING RETURNING product_id, color_id`,
+    [jerseyId, jerseyColorId]
+  );
+  if (jerseyAllowedColor.rows.length) tracked.product_allowed_colors.push(jerseyAllowedColor.rows[0]);
+  const jerseyColorLink = await client.query(
+    `INSERT INTO product_colors (product_id, color_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING RETURNING product_id, color_id`,
+    [jerseyId, jerseyColorId]
+  );
+  if (jerseyColorLink.rows.length) tracked.product_color_links.push(jerseyColorLink.rows[0]);
 
   for (const productId of productIdByCode.values()) {
     for (const colorId of allColorIds) {
@@ -790,6 +888,14 @@ async function seedColorsSizesAndAllowedColors(client, productIdByCode, tracked)
           color_id: pacRes.rows[0].color_id,
         });
       }
+
+      const colorLink = await client.query(
+        `INSERT INTO product_colors (product_id, color_id)
+         VALUES ($1, $2) ON CONFLICT (product_id, color_id) DO NOTHING
+         RETURNING product_id, color_id`,
+        [productId, colorId]
+      );
+      if (colorLink.rows.length) tracked.product_color_links.push(colorLink.rows[0]);
     }
   }
 
@@ -808,20 +914,99 @@ async function seedColorsSizesAndAllowedColors(client, productIdByCode, tracked)
     if (szRes.rows[0].inserted) tracked.size_surcharges.push(szRes.rows[0].size_code);
   }
 
-  return colorIdByCatalogNumber;
 }
 
-async function seedPriceRules(client, productIdByCode, printConfigIdByKey, tracked) {
+async function seedPriceRules(
+  client,
+  productIdByCode,
+  printConfigIdByKey,
+  normalizedPrintConfigIdByKey,
+  tracked
+) {
+  const materialsToSeed = [...new Set(PRICE_RULE_TEMPLATES.map((rule) => rule.material_code))];
+  for (const name of materialsToSeed) {
+    const code = name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50);
+    const inserted = await client.query(
+      `INSERT INTO materials (code, name) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING RETURNING id`,
+      [code, name]
+    );
+    if (inserted.rows.length) tracked.materials.push(inserted.rows[0].id);
+  }
+
+  const sleevesToSeed = [...new Set([
+    ...CATALOG_SLEEVE_TYPES,
+    ...PRICE_RULE_TEMPLATES.map((rule) => normalizeSleeve(rule.sleeve_type)),
+  ])];
+  for (const name of sleevesToSeed) {
+    const inserted = await client.query(
+      `INSERT INTO sleeve_types (name) VALUES ($1) ON CONFLICT (name) DO NOTHING RETURNING id`,
+      [name]
+    );
+    if (inserted.rows.length) tracked.sleeve_types.push(inserted.rows[0].id);
+  }
+
+  const sizeOrder = new Map(SIZE_SURCHARGES.map((size) => [size.size_code, size.sort_order]));
+  const sizesToSeed = new Set([
+    ...SIZE_SURCHARGES.map((size) => size.size_code),
+    ...PRICE_RULE_TEMPLATES.map((rule) => rule.size_code),
+  ]);
+  for (const code of sizesToSeed) {
+    const inserted = await client.query(
+      `INSERT INTO sizes (code, sort_order) VALUES ($1, $2) ON CONFLICT (code) DO NOTHING RETURNING id`,
+      [code, sizeOrder.get(code) ?? 1000]
+    );
+    if (inserted.rows.length) tracked.sizes.push(inserted.rows[0].id);
+  }
+
+  const materialsRes = await client.query('SELECT id, name FROM materials');
+  const sleevesRes = await client.query('SELECT id, name FROM sleeve_types');
+  const sizesRes = await client.query('SELECT id, code FROM sizes');
+  const materialIds = new Map(materialsRes.rows.map((row) => [row.name, row.id]));
+  const sleeveIds = new Map(sleevesRes.rows.map((row) => [row.name, row.id]));
+  const sizeIds = new Map(sizesRes.rows.map((row) => [row.code, row.id]));
+
   for (const rule of PRICE_RULE_TEMPLATES) {
     const productId = productIdByCode.get(rule.productCode);
-    const printConfigId = printConfigIdByKey.get(`${rule.productCode}:${rule.printCode}`);
+    const customMethod = rule.custom_method ||
+      (rule.productCode === 'POLO' && rule.printCode.startsWith('BORDIR_')
+        ? 'Bordir Komputer'
+        : rule.productCode === 'JERSEY'
+          ? 'Jersey'
+          : 'Sablon DTF');
+    const key = printConfigKey(rule.productCode, customMethod, rule.printCode);
+    const printConfigId = printConfigIdByKey.get(key);
+    const normalizedPrintConfigId = normalizedPrintConfigIdByKey.get(
+      key
+    );
     const sleeveType = normalizeSleeve(rule.sleeve_type);
+    const materialId = materialIds.get(rule.material_code);
+    const sleeveTypeId = sleeveIds.get(sleeveType) || null;
+    const sizeId = sizeIds.get(rule.size_code);
+
+    if (!materialId || !sizeId) {
+      throw new Error(
+        `Normalized catalog IDs missing for price rule ${rule.productCode}/${rule.material_code}/${rule.size_code}`
+      );
+    }
+
+    const productMaterial = await client.query(
+      `INSERT INTO product_materials (product_id, material_id) VALUES ($1, $2)
+       ON CONFLICT DO NOTHING RETURNING product_id, material_id`,
+      [productId, materialId]
+    );
+    if (productMaterial.rows.length) tracked.product_materials.push(productMaterial.rows[0]);
+    const availableSize = await client.query(
+      `INSERT INTO product_available_sizes (product_id, material_id, sleeve_type_id, size_id)
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
+      [productId, materialId, sleeveTypeId, sizeId]
+    );
+    if (availableSize.rows.length) tracked.product_available_sizes.push(availableSize.rows[0].id);
 
     const existing = await client.query(
       `
       SELECT id FROM product_price_rules
       WHERE product_id = $1
-        AND print_config_id IS NOT DISTINCT FROM $2
+        AND legacy_print_config_id IS NOT DISTINCT FROM $2
         AND material_code = $3
         AND sleeve_type = $4
         AND size_code = $5
@@ -840,16 +1025,22 @@ async function seedPriceRules(client, productIdByCode, printConfigIdByKey, track
 
     if (existing.rows.length > 0) {
       await client.query(
-        `UPDATE product_price_rules SET unit_price = $1, updated_at = now() WHERE id = $2`,
-        [rule.unit_price, existing.rows[0].id]
+        `UPDATE product_price_rules
+         SET selling_price = $1,
+             material_id = $2, sleeve_type_id = $3, size_id = $4,
+             print_config_id = $5,
+             updated_at = now()
+         WHERE id = $6`,
+        [rule.selling_price, materialId, sleeveTypeId, sizeId, normalizedPrintConfigId, existing.rows[0].id]
       );
     } else {
       const ins = await client.query(
         `
         INSERT INTO product_price_rules (
-          product_id, print_config_id, material_code, sleeve_type, size_code, price_tier, unit_price, updated_at
+          product_id, legacy_print_config_id, material_code, sleeve_type, size_code, price_tier,
+          selling_price, material_id, sleeve_type_id, size_id, print_config_id, updated_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now())
         RETURNING id
         `,
         [
@@ -859,362 +1050,35 @@ async function seedPriceRules(client, productIdByCode, printConfigIdByKey, track
           sleeveType,
           rule.size_code,
           rule.price_tier,
-          rule.unit_price,
+          rule.selling_price,
+          materialId,
+          sleeveTypeId,
+          sizeId,
+          normalizedPrintConfigId,
         ]
       );
       tracked.product_price_rules.push(ins.rows[0].id);
     }
   }
-}
 
-async function seedSampleOrders(
-  client,
-  adminUserId,
-  productIdByCode,
-  printConfigIdByKey,
-  colorIdByCatalogNumber,
-  tracked
-) {
-  const sampleOrders = [
-    {
-      order_code: 'QAOS-202611-001',
-      status: 'IN_PRODUCTION',
-      customer_name: 'Yudha',
-      customer_phone: '081213141516',
-      customer_institution: 'PT Indokoin Semesta',
-      shipping_address: 'Sequis Tower Lt. 7, Jl. Jend. Sudirman Kav. 71, Jakarta Selatan',
-      raw_whatsapp_chat:
-        'Customer: siang min mau nanya klo bikin kaos lengan pendek warna navy tua 30 pcs sablon A2 gimana?',
-      ai_extracted_json: {
-        customer_info: {
-          customer_name: 'Yudha',
-          customer_phone: '081213141516',
-          customer_institution: 'PT Indokoin Semesta',
-        },
-        items: [
-          {
-            product_type: 'Kaos',
-            customization_notes: 'A2',
-            customization_type: 'Sablon DTF',
-            color: 'Navy Tua',
-            material: 'Cotton Combed 30s',
-            sleeve_type: 'Short Sleeve',
-            sizes: { M: 30 },
-          },
-        ],
-      },
-      ai_predicted_days: 7,
-      order_date: '2026-11-20',
-      deadline_date: '2026-11-27',
-      dp_amount: '840000.00',
-      final_payment_due_date: '2026-11-26',
-      subtotal: '1680000.00',
-      discount_amount: '0.00',
-      shipping_cost: '0.00',
-      total_amount: '1680000.00',
-      notes: 'Pesanan grosir Kaos Cotton Combed 30s ukuran M sablon A2',
-      created_at: '2026-11-20T10:15:00+07:00',
-      updated_at: '2026-11-21T14:30:00+07:00',
-      items: [
-        {
-          productCode: 'KAOS',
-          printCode: 'A2',
-          colorCatalogNumber: 6,
-          material: 'Cotton Combed 30s',
-          sleeve_type: 'Short Sleeve',
-          is_grosir_applied: true,
-          is_custom_price: false,
-          custom_price_reason: null,
-          base_unit_price: '56000.00',
-          size_breakdown: {
-            M: { qty: 30, surcharge: 0 },
-          },
-          total_qty: 30,
-          line_total: '1680000.00',
-          custom_print_notes: null,
-          design_mockup_url: 'https://storage.qaos.id/mockups/qaos-202611-001-kaos.png',
-          production_notes: 'Sablon DTF A2 sesuai katalog',
-        },
-      ],
-      payments: [
-        {
-          payment_stage: 'DP',
-          amount: '840000.00',
-          payment_method: 'Transfer BCA',
-          proof_image_url: 'https://storage.qaos.id/payments/qaos-202611-001-dp.jpg',
-          status: 'VERIFIED',
-          rejection_reason: null,
-          paid_at: '2026-11-20T13:45:00+07:00',
-        },
-      ],
-      documents: [
-        {
-          doc_type: 'QUOTATION',
-          doc_number: 'QUO/QAOS/202611/001',
-          status: 'ISSUED',
-          issued_date: '2026-11-20',
-          due_date: '2026-11-27',
-          notes: 'Penawaran resmi pesanan Kaos Cotton Combed 30s (DP 50%)',
-          pdf_url: 'https://storage.qaos.id/docs/QUO-QAOS-202611-001.pdf',
-          generated_at: '2026-11-20T11:00:00+07:00',
-        },
-        {
-          doc_type: 'INVOICE_DP',
-          doc_number: 'INV-DP/QAOS/202611/001',
-          status: 'ISSUED',
-          issued_date: '2026-11-20',
-          due_date: '2026-11-20',
-          notes: 'Invoice pembayaran DP 50% terverifikasi',
-          pdf_url: 'https://storage.qaos.id/docs/INV-DP-QAOS-202611-001.pdf',
-          generated_at: '2026-11-20T14:00:00+07:00',
-        },
-      ],
-      statusLogs: [
-        {
-          from_status: null,
-          to_status: 'DRAFT',
-          notes: 'Draft pesanan dibuat dari ekstraksi percakapan WhatsApp',
-          created_at: '2026-11-20T10:15:00+07:00',
-        },
-        {
-          from_status: 'DRAFT',
-          to_status: 'WAITING_DP',
-          notes: 'Quotation disetujui pelanggan, menunggu pembayaran DP',
-          created_at: '2026-11-20T11:10:00+07:00',
-        },
-        {
-          from_status: 'WAITING_DP',
-          to_status: 'IN_PRODUCTION',
-          notes: 'DP terverifikasi, pesanan masuk antrean produksi',
-          created_at: '2026-11-20T14:05:00+07:00',
-        },
-      ],
-    },
+  const childSleeveSizes = [
+    { sleeve: 'Short Sleeve Anak', materials: ['Cotton Combed 24s', 'Cotton Combed 30s'] },
+    { sleeve: 'Long Sleeve Anak', materials: ['Cotton Combed 30s'] },
   ];
-
-  for (const ord of sampleOrders) {
-    const existingOrder = await client.query(
-      `SELECT id FROM orders WHERE order_code = $1 LIMIT 1`,
-      [ord.order_code]
-    );
-
-    let orderId;
-    let isNewOrder = false;
-    if (existingOrder.rows.length > 0) {
-      orderId = existingOrder.rows[0].id;
-      await client.query(
-        `
-        UPDATE orders
-        SET status = $1,
-            customer_name = $2,
-            customer_phone = $3,
-            customer_institution = $4,
-            shipping_address = $5,
-            raw_whatsapp_chat = $6,
-            ai_extracted_json = $7::jsonb,
-            ai_predicted_days = $8,
-            order_date = $9,
-            deadline_date = $10,
-            dp_amount = $11,
-            final_payment_due_date = $12,
-            subtotal = $13,
-            discount_amount = $14,
-            shipping_cost = $15,
-            total_amount = $16,
-            notes = $17,
-            created_by = COALESCE(created_by, $18),
-            updated_at = $19
-        WHERE id = $20
-        `,
-        [
-          ord.status,
-          ord.customer_name,
-          ord.customer_phone,
-          ord.customer_institution,
-          ord.shipping_address,
-          ord.raw_whatsapp_chat,
-          JSON.stringify(ord.ai_extracted_json),
-          ord.ai_predicted_days,
-          ord.order_date,
-          ord.deadline_date,
-          ord.dp_amount,
-          ord.final_payment_due_date,
-          ord.subtotal,
-          ord.discount_amount,
-          ord.shipping_cost,
-          ord.total_amount,
-          ord.notes,
-          adminUserId,
-          ord.updated_at,
-          orderId,
-        ]
-      );
-
-      await client.query(`DELETE FROM order_items WHERE order_id = $1`, [orderId]);
-      await client.query(`DELETE FROM payments WHERE order_id = $1`, [orderId]);
-      await client.query(`DELETE FROM order_documents WHERE order_id = $1`, [orderId]);
-      await client.query(`DELETE FROM order_status_logs WHERE order_id = $1`, [orderId]);
-    } else {
-      const insRes = await client.query(
-        `
-        INSERT INTO orders (
-          order_code, status, customer_name, customer_phone, customer_institution,
-          shipping_address, raw_whatsapp_chat, ai_extracted_json, ai_predicted_days,
-          order_date, deadline_date, dp_amount, final_payment_due_date,
-          subtotal, discount_amount, shipping_cost, total_amount, notes,
-          created_by, created_at, updated_at
-        )
-        VALUES (
-          $1, $2, $3, $4, $5,
-          $6, $7, $8::jsonb, $9,
-          $10, $11, $12, $13,
-          $14, $15, $16, $17, $18,
-          $19, $20, $21
-        )
-        RETURNING id
-        `,
-        [
-          ord.order_code,
-          ord.status,
-          ord.customer_name,
-          ord.customer_phone,
-          ord.customer_institution,
-          ord.shipping_address,
-          ord.raw_whatsapp_chat,
-          JSON.stringify(ord.ai_extracted_json),
-          ord.ai_predicted_days,
-          ord.order_date,
-          ord.deadline_date,
-          ord.dp_amount,
-          ord.final_payment_due_date,
-          ord.subtotal,
-          ord.discount_amount,
-          ord.shipping_cost,
-          ord.total_amount,
-          ord.notes,
-          adminUserId,
-          ord.created_at,
-          ord.updated_at,
-        ]
-      );
-      orderId = insRes.rows[0].id;
-      isNewOrder = true;
-      tracked.orders.push(orderId);
-    }
-
-    for (const item of ord.items) {
-      const productId = productIdByCode.get(item.productCode);
-      const printConfigId = printConfigIdByKey.get(`${item.productCode}:${item.printCode}`);
-      const colorId = colorIdByCatalogNumber.get(item.colorCatalogNumber);
-      const sleeveType = normalizeSleeve(item.sleeve_type);
-
-      const itemRes = await client.query(
-        `
-        INSERT INTO order_items (
-          order_id, product_id, print_config_id, color_id, material, sleeve_type,
-          is_grosir_applied, is_custom_price, custom_price_reason,
-          base_unit_price, size_breakdown, total_qty, line_total,
-          custom_print_notes, design_mockup_url, production_notes
-        )
-        VALUES (
-          $1, $2, $3, $4, $5, $6,
-          $7, $8, $9,
-          $10, $11::jsonb, $12, $13,
-          $14, $15, $16
-        )
-        RETURNING id
-        `,
-        [
-          orderId,
-          productId,
-          printConfigId,
-          colorId,
-          item.material,
-          sleeveType,
-          item.is_grosir_applied,
-          item.is_custom_price,
-          item.custom_price_reason,
-          item.base_unit_price,
-          JSON.stringify(item.size_breakdown),
-          item.total_qty,
-          item.line_total,
-          item.custom_print_notes,
-          item.design_mockup_url,
-          item.production_notes,
-        ]
-      );
-      if (isNewOrder) tracked.order_items.push(itemRes.rows[0].id);
-    }
-
-    for (const pay of ord.payments) {
-      const payRes = await client.query(
-        `
-        INSERT INTO payments (
-          order_id, payment_stage, amount, payment_method,
-          proof_image_url, status, rejection_reason, paid_at
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id
-        `,
-        [
-          orderId,
-          pay.payment_stage,
-          pay.amount,
-          pay.payment_method,
-          pay.proof_image_url,
-          pay.status,
-          pay.rejection_reason,
-          pay.paid_at,
-        ]
-      );
-      if (isNewOrder) tracked.payments.push(payRes.rows[0].id);
-    }
-
-    for (const doc of ord.documents) {
-      const docRes = await client.query(
-        `
-        INSERT INTO order_documents (
-          order_id, doc_type, doc_number, status, issued_date, due_date, notes, pdf_url, created_by, generated_at
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        ON CONFLICT (doc_number) DO UPDATE
-          SET order_id = EXCLUDED.order_id,
-              doc_type = EXCLUDED.doc_type,
-              status = EXCLUDED.status,
-              issued_date = EXCLUDED.issued_date,
-              due_date = EXCLUDED.due_date,
-              notes = EXCLUDED.notes,
-              pdf_url = EXCLUDED.pdf_url,
-              created_by = EXCLUDED.created_by,
-              generated_at = EXCLUDED.generated_at
-        RETURNING id, (xmax = 0) AS inserted
-        `,
-        [
-          orderId,
-          doc.doc_type,
-          doc.doc_number,
-          doc.status,
-          doc.issued_date,
-          doc.due_date,
-          doc.notes,
-          doc.pdf_url,
-          adminUserId,
-          doc.generated_at,
-        ]
-      );
-      if (isNewOrder && docRes.rows[0].inserted) tracked.order_documents.push(docRes.rows[0].id);
-    }
-
-    for (const log of ord.statusLogs) {
-      const logRes = await client.query(
-        `
-        INSERT INTO order_status_logs (order_id, from_status, to_status, notes, changed_by, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING id
-        `,
-        [orderId, log.from_status, log.to_status, log.notes, adminUserId, log.created_at]
-      );
-      if (isNewOrder) tracked.order_status_logs.push(logRes.rows[0].id);
+  const kaosId = productIdByCode.get('KAOS');
+  for (const option of childSleeveSizes) {
+    const sleeveTypeId = sleeveIds.get(option.sleeve);
+    for (const materialName of option.materials) {
+      const materialId = materialIds.get(materialName);
+      for (const childSize of KIDS_SIZES) {
+        const sizeId = sizeIds.get(childSize.size_code);
+        const inserted = await client.query(
+          `INSERT INTO product_available_sizes (product_id, material_id, sleeve_type_id, size_id)
+           VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING id`,
+          [kaosId, materialId, sleeveTypeId, sizeId]
+        );
+        if (inserted.rows.length) tracked.product_available_sizes.push(inserted.rows[0].id);
+      }
     }
   }
 }
@@ -1228,31 +1092,28 @@ async function seedUp() {
     await client.query('BEGIN');
 
     await normalizeLegacyCatalogRows(client);
-    const adminUserId = await seedUsers(client, tracked);
-    const { productIdByCode, printConfigIdByKey } = await seedProductsAndConfigs(client, tracked);
-    const colorIdByCatalogNumber = await seedColorsSizesAndAllowedColors(
+    await seedUsers(client, tracked);
+    const { productIdByCode, printConfigIdByKey, normalizedPrintConfigIdByKey } =
+      await seedProductsAndConfigs(client, tracked);
+    await seedColorsSizesAndAllowedColors(client, productIdByCode, tracked);
+    await seedPriceRules(
       client,
       productIdByCode,
+      printConfigIdByKey,
+      normalizedPrintConfigIdByKey,
       tracked
     );
-    await seedPriceRules(client, productIdByCode, printConfigIdByKey, tracked);
 
-    if (process.env.SEED_SAMPLE_ORDERS !== 'false') {
-      await seedSampleOrders(
-        client,
-        adminUserId,
-        productIdByCode,
-        printConfigIdByKey,
-        colorIdByCatalogNumber,
-        tracked
-      );
-    }
+    // Pesanan in the source workbooks are reference data only. Keep seed runs
+    // limited to users and catalog/pricing master data.
 
     await client.query('COMMIT');
 
     for (const key of Object.keys(tracked)) {
-      if (key === 'product_allowed_colors') {
+      if (key === 'product_allowed_colors' || key === 'product_color_links') {
         state.records[key] = addUniqueColorPairs(state.records[key], tracked[key]);
+      } else if (key === 'product_materials') {
+        state.records[key] = addUniquePairs(state.records[key], tracked[key], 'material_id');
       } else {
         state.records[key] = addUniqueIds(state.records[key], tracked[key]);
       }
@@ -1313,6 +1174,21 @@ async function seedDown() {
       r.product_price_rules
     );
 
+    let deletedProductMaterials = 0;
+    for (const pair of r.product_materials) {
+      const result = await client.query(
+        `DELETE FROM product_materials WHERE product_id = $1 AND material_id = $2`,
+        [pair.product_id, pair.material_id]
+      );
+      deletedProductMaterials += result.rowCount;
+    }
+    const deletedAvailableSizes = await deleteByIds(
+      client,
+      'product_available_sizes',
+      'id',
+      r.product_available_sizes
+    );
+
     let deletedAllowedColors = 0;
     for (const pair of r.product_allowed_colors) {
       const res = await client.query(
@@ -1320,6 +1196,19 @@ async function seedDown() {
         [pair.product_id, pair.color_id]
       );
       deletedAllowedColors += res.rowCount;
+
+      const pivotRes = await client.query(
+        `DELETE FROM product_colors WHERE product_id = $1 AND color_id = $2`,
+        [pair.product_id, pair.color_id]
+      );
+      deletedAllowedColors += pivotRes.rowCount;
+    }
+    for (const pair of r.product_color_links) {
+      const result = await client.query(
+        `DELETE FROM product_colors WHERE product_id = $1 AND color_id = $2`,
+        [pair.product_id, pair.color_id]
+      );
+      deletedAllowedColors += result.rowCount;
     }
 
     // Only delete catalog rows if not referenced by manually created order_items
@@ -1329,12 +1218,26 @@ async function seedDown() {
         `
         DELETE FROM product_print_configs ppc
         WHERE ppc.id = ANY($1)
-          AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.print_config_id = ppc.id)
-          AND NOT EXISTS (SELECT 1 FROM product_price_rules ppr WHERE ppr.print_config_id = ppc.id)
+          AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.print_config_id = ppc.print_config_id)
+          AND NOT EXISTS (SELECT 1 FROM order_items_legacy oil WHERE oil.print_config_id = ppc.id)
+          AND NOT EXISTS (SELECT 1 FROM product_price_rules ppr WHERE ppr.legacy_print_config_id = ppc.id)
         `,
         [r.product_print_configs]
       );
       deletedPrintConfigs = res.rowCount;
+    }
+
+    let deletedMasterPrintConfigs = 0;
+    if (r.print_configs.length) {
+      const result = await client.query(
+        `DELETE FROM print_configs pc
+         WHERE pc.id = ANY($1)
+           AND NOT EXISTS (SELECT 1 FROM product_print_configs ppc WHERE ppc.print_config_id = pc.id)
+           AND NOT EXISTS (SELECT 1 FROM product_price_rules ppr WHERE ppr.print_config_id = pc.id)
+           AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.print_config_id = pc.id)`,
+        [r.print_configs]
+      );
+      deletedMasterPrintConfigs = result.rowCount;
     }
 
     const deletedSizes = await deleteByIds(
@@ -1344,14 +1247,56 @@ async function seedDown() {
       r.size_surcharges
     );
 
+    let deletedSeedSizes = 0;
+    if (r.sizes.length) {
+      const result = await client.query(
+        `DELETE FROM sizes s
+         WHERE s.id = ANY($1)
+           AND NOT EXISTS (SELECT 1 FROM product_price_rules pr WHERE pr.size_id = s.id)
+           AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.size_id = s.id)
+           AND NOT EXISTS (SELECT 1 FROM product_available_sizes pas WHERE pas.size_id = s.id)
+           `,
+        [r.sizes]
+      );
+      deletedSeedSizes = result.rowCount;
+    }
+    let deletedSleeveTypes = 0;
+    if (r.sleeve_types.length) {
+      const result = await client.query(
+        `DELETE FROM sleeve_types st
+         WHERE st.id = ANY($1)
+           AND NOT EXISTS (SELECT 1 FROM product_price_rules pr WHERE pr.sleeve_type_id = st.id)
+           AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.sleeve_type_id = st.id)
+           AND NOT EXISTS (SELECT 1 FROM product_available_sizes pas WHERE pas.sleeve_type_id = st.id)
+           `,
+        [r.sleeve_types]
+      );
+      deletedSleeveTypes = result.rowCount;
+    }
+    let deletedMaterials = 0;
+    if (r.materials.length) {
+      const result = await client.query(
+        `DELETE FROM materials m
+         WHERE m.id = ANY($1)
+           AND NOT EXISTS (SELECT 1 FROM product_price_rules pr WHERE pr.material_id = m.id)
+           AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.material_id = m.id)
+           AND NOT EXISTS (SELECT 1 FROM product_materials pm WHERE pm.material_id = m.id)
+           AND NOT EXISTS (SELECT 1 FROM product_available_sizes pas WHERE pas.material_id = m.id)
+           `,
+        [r.materials]
+      );
+      deletedMaterials = result.rowCount;
+    }
+
     let deletedColors = 0;
     if (r.product_colors.length > 0) {
       const res = await client.query(
         `
-        DELETE FROM product_colors pc
+        DELETE FROM colors pc
         WHERE pc.id = ANY($1)
           AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.color_id = pc.id)
           AND NOT EXISTS (SELECT 1 FROM product_allowed_colors pac WHERE pac.color_id = pc.id)
+          AND NOT EXISTS (SELECT 1 FROM product_colors pcx WHERE pcx.color_id = pc.id)
         `,
         [r.product_colors]
       );
@@ -1399,9 +1344,15 @@ async function seedDown() {
       order_items: deletedItems,
       orders: deletedOrders,
       product_price_rules: deletedRules,
+      product_materials: deletedProductMaterials,
+      product_available_sizes: deletedAvailableSizes,
       product_allowed_colors: deletedAllowedColors,
       product_print_configs: deletedPrintConfigs,
+      print_configs: deletedMasterPrintConfigs,
       size_surcharges: deletedSizes,
+      sizes: deletedSeedSizes,
+      sleeve_types: deletedSleeveTypes,
+      materials: deletedMaterials,
       product_colors: deletedColors,
       products: deletedProducts,
       users: deletedUsers,

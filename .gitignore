@@ -1,5 +1,6 @@
 # .gitignore
 node_modules/
+context/
 dist/
 build/
 .vite/

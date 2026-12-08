@@ -1,5 +1,7 @@
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+  import.meta.env.VITE_API_URL ||
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:5000/api";
 
 async function request(endpoint, options = {}) {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
@@ -23,6 +25,12 @@ export const orderApi = {
   getAll: () => request("/orders"),
 
   getCatalog: () => request("/orders/catalog"),
+
+  extractOrderChat: (rawChat) =>
+    request("/ai/extract-orders", {
+      method: "POST",
+      body: JSON.stringify({ raw_chat: rawChat }),
+    }),
 
   getById: (id) => request(`/orders/${encodeURIComponent(id)}`),
 

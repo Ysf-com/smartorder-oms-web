@@ -35,9 +35,9 @@ async function login(req, res, next) {
 
     const result = await db.query(
       `
-      SELECT id, username, email, role, password_hash, is_active, created_at
+      SELECT id, name AS username, email, role, password_hash, is_active, created_at
       FROM users
-      WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1)
+      WHERE LOWER(email) = LOWER($1) OR LOWER(name) = LOWER($1)
       ORDER BY CASE WHEN LOWER(email) = LOWER($1) THEN 0 ELSE 1 END, id ASC
       LIMIT 1
       `,
@@ -102,7 +102,7 @@ async function forgotPassword(req, res, next) {
 
     const result = await db.query(
       `
-      SELECT id, username, email, password_hash, is_active
+      SELECT id, name AS username, email, password_hash, is_active
       FROM users
       WHERE LOWER(email) = LOWER($1)
       LIMIT 1

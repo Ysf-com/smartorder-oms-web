@@ -9,6 +9,7 @@ import OrderListPage from "./features/orders/pages/OrderListPage";
 import OrderDetailPage from "./features/orders/pages/OrderDetailPage";
 import DocumentsPage from "./features/documents/pages/DocumentsPage";
 import CatalogPage from "./features/catalog/pages/CatalogPage";
+import CreateOrderModal from "./features/orders/components/CreateOrderModal";
 import { orderApi } from "./services/orderService";
 import "./App.css";
 
@@ -55,6 +56,7 @@ function OrdersWorkspace() {
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState("");
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [createOrderOpen, setCreateOrderOpen] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -99,6 +101,12 @@ function OrdersWorkspace() {
     );
   };
 
+  const handleOrderCreated = (createdOrder) => {
+    setCreateOrderOpen(false);
+    setSelectedOrder(createdOrder);
+    void fetchOrders();
+  };
+
   const renderContent = () => {
     if (activeMenu === "Dokumen") {
       return <DocumentsPage orders={orders} />;
@@ -128,9 +136,7 @@ function OrdersWorkspace() {
         error={ordersError}
         onRetry={fetchOrders}
         onSelectOrder={handleSelectOrder}
-        onCreateOrder={() =>
-          alert("Fitur Tambah Pesanan (Parser AI WhatsApp) akan segera dihubungkan.")
-        }
+        onCreateOrder={() => setCreateOrderOpen(true)}
       />
     );
   };
@@ -142,6 +148,12 @@ function OrdersWorkspace() {
       orderCount={orders.length}
     >
       {renderContent()}
+      {createOrderOpen && (
+        <CreateOrderModal
+          onClose={() => setCreateOrderOpen(false)}
+          onCreated={handleOrderCreated}
+        />
+      )}
     </MainLayout>
   );
 }
