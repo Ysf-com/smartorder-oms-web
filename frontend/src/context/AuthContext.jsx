@@ -49,8 +49,14 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateProfile = async (profile) => {
+    const res = await authApi.updateProfile(profile);
+    setUser(res.user);
+    return res.user;
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );
