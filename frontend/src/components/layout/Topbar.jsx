@@ -10,45 +10,58 @@ import {
   Menu,
 } from "lucide-react";
 import { formatIndonesianDate } from "../../utils/formatDate";
+import { useAuth } from "../../context/useAuth";
 import "../../styles/css/topbar.css";
 
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 1,
-    type: "payment",
-    title: "Pembayaran DP Diterima",
-    desc: "PT Indokoin Semesta (QAOS-2026-001) telah melunasi DP 50%.",
-    time: "10 menit lalu",
-    unread: true,
-  },
-  {
-    id: 2,
-    type: "deadline",
-    title: "Pengingat Deadline Produksi",
-    desc: "Pesanan QAOS-2026-003 (CV Kreatif Nusantara) jatuh tempo besok.",
-    time: "1 jam lalu",
-    unread: true,
-  },
-  {
-    id: 3,
-    type: "order",
-    title: "Pesanan Baru Masuk",
-    desc: "Event Kampus Cendekia meminta Quotation untuk 200 pcs Tote Bag.",
-    time: "3 jam lalu",
-    unread: false,
-  },
-];
+import { orderApi } from "../../services/orderService";
 
-export default function Topbar({ activeMenu = "Pesanan", onOpenMobileMenu }) {
+function getReadNotificationIds(storageKey) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export default function Topbar({ activeMenu = "Pesanan", onOpenMobileMenu, onSelectOrder }) {
+  const { user } = useAuth();
   const [currentDate, setCurrentDate] = useState(() =>
     formatIndonesianDate(new Date())
   );
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const readStorageKey = `smartorder_oms_read_notifications_${user?.id || user?.email || "user"}`;
+  const [notifications, setNotifications] = useState([]);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
 
   const notifWrapperRef = useRef(null);
 
   const unreadCount = notifications.filter((item) => item.unread).length;
+
+  useEffect(() => {
+    let isActive = true;
+    const loadNotifications = async () => {
+      try {
+        const rows = await orderApi.getNotifications();
+        if (!isActive) return;
+        const readIds = getReadNotificationIds(readStorageKey);
+        const activeIds = new Set(rows.map((item) => item.id));
+        for (const id of readIds) {
+          if (!activeIds.has(id)) readIds.delete(id);
+        }
+        localStorage.setItem(readStorageKey, JSON.stringify([...readIds]));
+        setNotifications(rows.map((item) => ({ ...item, unread: !readIds.has(item.id) })));
+      } catch (error) {
+        console.error("Gagal memuat notifikasi deadline:", error);
+      }
+    };
+
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 5 * 60 * 1000);
+    return () => {
+      isActive = false;
+      clearInterval(timer);
+    };
+  }, [readStorageKey]);
 
   // Update tanggal real-time
   useEffect(() => {
@@ -78,15 +91,27 @@ export default function Topbar({ activeMenu = "Pesanan", onOpenMobileMenu }) {
   }, []);
 
   const handleMarkAsRead = (id) => {
+    const readIds = getReadNotificationIds(readStorageKey);
+    readIds.add(id);
+    localStorage.setItem(readStorageKey, JSON.stringify([...readIds]));
     setNotifications((prev) =>
       prev.map((item) => (item.id === id ? { ...item, unread: false } : item))
     );
   };
 
   const handleMarkAllAsRead = () => {
+    const readIds = getReadNotificationIds(readStorageKey);
+    notifications.forEach((item) => readIds.add(item.id));
+    localStorage.setItem(readStorageKey, JSON.stringify([...readIds]));
     setNotifications((prev) =>
       prev.map((item) => ({ ...item, unread: false }))
     );
+  };
+
+  const handleNotificationClick = (item) => {
+    handleMarkAsRead(item.id);
+    setIsNotifOpen(false);
+    onSelectOrder?.(item.orderId);
   };
 
   const getNotifIcon = (type) => {
@@ -163,7 +188,7 @@ export default function Topbar({ activeMenu = "Pesanan", onOpenMobileMenu }) {
                       type="button"
                       key={item.id}
                       className={`notif-item ${item.unread ? "unread" : ""}`}
-                      onClick={() => handleMarkAsRead(item.id)}
+                      onClick={() => handleNotificationClick(item)}
                     >
                       <div className={`notif-item-icon ${item.type}`}>
                         {getNotifIcon(item.type)}
@@ -188,10 +213,16 @@ export default function Topbar({ activeMenu = "Pesanan", onOpenMobileMenu }) {
         <div className="topbar-separator" />
 
         <div className="topbar-profile">
-          <div className="topbar-avatar">A</div>
+          <div className="topbar-avatar">
+            {user?.avatar_data_url ? (
+              <img src={user.avatar_data_url} alt="" />
+            ) : (
+              String(user?.username || "A").trim().charAt(0).toLocaleUpperCase("id-ID") || "A"
+            )}
+          </div>
           <div className="topbar-user">
-            <strong>Admin QA&apos;OS</strong>
-            <span>Administrator</span>
+            <strong>{user?.username || "Admin QA'OS"}</strong>
+            <span>{user?.role === "OWNER" ? "Owner" : "Administrator"}</span>
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Pencil,
@@ -56,8 +56,8 @@ function StatusBadge({ status }) {
   );
 }
 
-export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
-  const initialData = {
+function mapOrderToView(order) {
+  return {
     id: order?.id || "-",
     date: order?.date || "-",
     customer: order?.customer || "-",
@@ -85,8 +85,15 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
     aiFinishDate: order?.aiFinishDate || "-",
     aiDiffText: order?.aiDiffText || "-",
     aiQueueLoad: order?.aiQueueLoad || "-",
+    aiModelVersion: order?.aiModelVersion || "",
+    aiPredictionTotalQuantity: order?.aiPredictionTotalQuantity ?? 0,
+    aiPredictionStatus: order?.aiPredictionStatus || (order?.aiEstimationDays ? "COMPLETED" : "PENDING"),
+    aiPredictionMessage: order?.aiPredictionMessage || "",
   };
+}
 
+export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
+  const initialData = mapOrderToView(order);
   const [currentOrder, setCurrentOrder] = useState(initialData);
   const [activeModal, setActiveModal] = useState(null); // "status" | "edit" | "document" | "payment"
   const [selectedStatus, setSelectedStatus] = useState(initialData.status);
@@ -98,6 +105,50 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
     message: "",
     badgeText: "",
   });
+  const [predictionLoading, setPredictionLoading] = useState(false);
+  const [predictionError, setPredictionError] = useState("");
+
+  useEffect(() => {
+    setCurrentOrder(mapOrderToView(order));
+    setSelectedStatus(order?.status || "Quotation");
+  }, [order]);
+
+  useEffect(() => {
+    if (!order?.id || currentOrder.aiPredictionStatus !== "PENDING") return undefined;
+    let cancelled = false;
+    setPredictionLoading(true);
+    setPredictionError("");
+    orderApi.predictDuration(order.id)
+      .then((result) => {
+        if (cancelled) return;
+        if (result.order) {
+          setCurrentOrder(result.order);
+          onUpdateOrder?.(result.order);
+        }
+        if (result.status === "UNSUPPORTED") {
+          setPredictionError(result.message || "Prediksi AI belum mendukung item pada pesanan ini.");
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = err.message || "Prediksi AI gagal. Coba lagi sebentar.";
+        setPredictionError(message);
+        setCurrentOrder((current) => ({
+          ...current,
+          aiPredictionStatus: "FAILED",
+          aiPredictionMessage: message,
+        }));
+      })
+      .finally(() => {
+        if (!cancelled) setPredictionLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [order?.id, currentOrder.aiPredictionStatus, onUpdateOrder]);
+
+  const retryPrediction = () => {
+    setPredictionError("");
+    setCurrentOrder((current) => ({ ...current, aiPredictionStatus: "PENDING", aiPredictionMessage: "" }));
+  };
 
   const showFeedbackModal = (variant, title, message, badgeText = "") => {
     setFeedback({
@@ -118,6 +169,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
   const currentStepIndex = STATUS_STEPS.findIndex(
     (s) => s.key === currentOrder.status
   );
+  const predictionIsLate = currentOrder.aiDiffText.includes("melewati deadline");
 
   const handleStatusChange = async (newStatus) => {
     try {
@@ -533,22 +585,45 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
                 <Sparkles size={16} color="#20B77E" />
                 <span>Prediksi Waktu Produksi</span>
               </div>
-              <span className="ai-badge-ontime">{currentOrder.aiEstimationDays ? "• Tepat Waktu" : "• Belum tersedia"}</span>
+              <span className={`ai-badge-ontime ${predictionIsLate ? "late" : ""}`}>
+                {predictionLoading
+                  ? "• Menghitung"
+                  : currentOrder.aiEstimationDays
+                  ? predictionIsLate ? "• Melewati deadline" : "• Prediksi tersedia"
+                  : currentOrder.aiPredictionStatus === "UNSUPPORTED"
+                  ? "• Tidak didukung"
+                  : "• Belum tersedia"}
+              </span>
             </div>
 
             <span className="ai-est-label">
               Estimasi Pengerjaan (AI Estimation)
             </span>
             <strong className="ai-est-days">
-              {currentOrder.aiEstimationDays ? `${currentOrder.aiEstimationDays} Hari Kerja` : "Menunggu prediksi"}
+              {predictionLoading
+                ? "Menghitung prediksi…"
+                : currentOrder.aiEstimationDays
+                ? `${currentOrder.aiEstimationDays} Hari Kerja`
+                : currentOrder.aiPredictionStatus === "UNSUPPORTED"
+                ? "Prediksi tidak tersedia"
+                : "Menunggu prediksi"}
             </strong>
             <p className="ai-est-finish">
-              {currentOrder.aiEstimationDays ? <>Selesai pada {currentOrder.aiFinishDate} • <strong>{currentOrder.aiDiffText}</strong></> : "Prediksi AI belum tersedia untuk pesanan ini."}
+              {currentOrder.aiEstimationDays
+                ? <>Selesai pada {currentOrder.aiFinishDate} • <strong>{currentOrder.aiDiffText}</strong></>
+                : predictionError || currentOrder.aiPredictionMessage || "Prediksi AI belum tersedia untuk pesanan ini."}
             </p>
 
             <div className="ai-load-note">
-              Beban antrean: {currentOrder.aiQueueLoad}
+              {currentOrder.aiModelVersion
+                ? `Model ${currentOrder.aiModelVersion} · ${currentOrder.aiPredictionTotalQuantity} pcs dianalisis`
+                : predictionLoading ? "Mengirim rincian item ke layanan prediksi AI…" : "Prediksi durasi produksi menggunakan layanan AI."}
             </div>
+            {currentOrder.aiPredictionStatus === "FAILED" && (
+              <button type="button" className="ai-prediction-retry" onClick={retryPrediction}>
+                Coba prediksi lagi
+              </button>
+            )}
           </section>
         </div>
       </motion.div>

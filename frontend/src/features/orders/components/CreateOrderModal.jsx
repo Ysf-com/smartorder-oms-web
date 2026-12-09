@@ -201,7 +201,7 @@ export default function CreateOrderModal({ onClose, onCreated }) {
         && row.material_id === Number(entry.material_id)
         && String(row.sleeve_type_id || "none") === (entry.sleeve_type_id || "none")
         && row.size_id === size?.size_id
-        && (row.print_config_id || "") === (entry.print_config_id || "")
+        && String(row.print_config_id ?? "") === String(entry.print_config_id ?? "")
         && row.price_tier === tier);
       const unitPrice = entry.manual_unit_price !== "" ? Number(entry.manual_unit_price) || 0 : Number(rule?.selling_price) || 0;
       return sum + unitPrice * qty;
@@ -466,7 +466,7 @@ export default function CreateOrderModal({ onClose, onCreated }) {
               <label className="create-order-field">Target tanggal selesai <em>*</em><input type="date" min={form.order_date} value={form.deadline} onChange={(e) => updateForm("deadline", e.target.value)} /></label>
               <label className="create-order-field">Batas pelunasan (opsional)<input type="date" min={form.order_date} value={form.final_payment_due_date} onChange={(e) => updateForm("final_payment_due_date", e.target.value)} /></label>
               <label className="create-order-field">Prioritas<select value={form.priority} onChange={(e) => updateForm("priority", e.target.value)}><option value="normal">Normal</option><option value="mendesak">Mendesak</option></select></label>
-              <label className="create-order-field">Ketersediaan stok<select value={form.stock_status} onChange={(e) => updateForm("stock_status", e.target.value)}><option value="ready">Siap / tersedia</option><option value="kosong">Kosong / perlu pengadaan</option></select></label>
+              <label className="create-order-field">Ketersediaan stok<select value={form.stock_status} onChange={(e) => updateForm("stock_status", e.target.value)}><option value="ready">Ready</option><option value="kosong">Kosong</option></select></label>
               <label className="create-order-field">Informasi pengiriman<input value={form.shipping_info} onChange={(e) => updateForm("shipping_info", e.target.value)} placeholder="Kurir atau catatan pengiriman (opsional)" /></label>
               <label className="create-order-field create-order-wide">Catatan umum pesanan<textarea rows="3" value={form.notes} onChange={(e) => updateForm("notes", e.target.value)} placeholder="Catatan untuk pesanan atau tim produksi" /></label>
             </div>
