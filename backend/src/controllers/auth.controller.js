@@ -14,6 +14,7 @@ function sanitizeUser(row) {
     role: row.role,
     is_active: row.is_active,
     created_at: row.created_at,
+    avatar_data_url: row.avatar_data_url || null,
   };
 }
 
@@ -35,7 +36,7 @@ async function login(req, res, next) {
 
     const result = await db.query(
       `
-      SELECT id, name AS username, email, role, password_hash, is_active, created_at
+      SELECT id, name AS username, email, role, password_hash, is_active, created_at, avatar_data_url
       FROM users
       WHERE LOWER(email) = LOWER($1) OR LOWER(name) = LOWER($1)
       ORDER BY CASE WHEN LOWER(email) = LOWER($1) THEN 0 ELSE 1 END, id ASC
@@ -79,6 +80,50 @@ async function login(req, res, next) {
  */
 function me(req, res) {
   return res.json({ user: req.user });
+}
+
+/**
+ * PATCH /api/auth/profile
+ * Updates the authenticated user's editable profile fields.
+ */
+async function updateProfile(req, res, next) {
+  try {
+    const username = String(req.body?.username ?? '').trim();
+    const email = String(req.body?.email ?? '').trim();
+    const avatarDataUrl = req.body?.avatar_data_url;
+
+    if (!username || username.length > 120) {
+      return res.status(400).json({ message: 'Nama lengkap wajib diisi (maksimal 120 karakter).' });
+    }
+    if (!email || email.length > 150 || !EMAIL_REGEX.test(email)) {
+      return res.status(400).json({ message: 'Masukkan alamat email yang valid.' });
+    }
+    if (avatarDataUrl !== undefined && avatarDataUrl !== null &&
+        (typeof avatarDataUrl !== 'string' || avatarDataUrl.length > 80 * 1024 ||
+         !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatarDataUrl))) {
+      return res.status(400).json({ message: 'Foto harus berupa PNG, JPEG, atau WebP dengan ukuran yang didukung.' });
+    }
+
+    const result = avatarDataUrl === undefined
+      ? await db.query(
+          `UPDATE users SET name = $1, email = $2 WHERE id = $3
+           RETURNING id, name AS username, email, role, is_active, created_at, avatar_data_url`,
+          [username, email, req.user.id]
+        )
+      : await db.query(
+          `UPDATE users SET name = $1, email = $2, avatar_data_url = $3 WHERE id = $4
+           RETURNING id, name AS username, email, role, is_active, created_at, avatar_data_url`,
+          [username, email, avatarDataUrl, req.user.id]
+        );
+
+    if (!result.rows.length) return res.status(404).json({ message: 'Akun pengguna tidak ditemukan.' });
+    return res.json({ user: sanitizeUser(result.rows[0]) });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ message: 'Email tersebut sudah digunakan oleh akun lain.' });
+    }
+    return next(err);
+  }
 }
 
 /**
@@ -204,6 +249,7 @@ async function resetPassword(req, res, next) {
 module.exports = {
   login,
   me,
+  updateProfile,
   logout,
   forgotPassword,
   resetPassword,

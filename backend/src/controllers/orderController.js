@@ -130,16 +130,19 @@ function extractSavedMethodAndCustomPos(customPrintNotes) {
   const segments = customPrintNotes.split("|").map((s) => s.trim());
   let savedMethod = null;
   let savedCustomPos = null;
+  let savedSourceColor = null;
 
   for (const seg of segments) {
     if (seg.toLowerCase().startsWith("metode:")) {
       savedMethod = seg.slice(7).trim();
     } else if (seg.toLowerCase().startsWith("posisi kustom:")) {
       savedCustomPos = seg.slice(14).trim();
+    } else if (seg.toLowerCase().startsWith("warna sumber:")) {
+      savedSourceColor = seg.slice(13).trim();
     }
   }
 
-  return { savedMethod, savedCustomPos };
+  return { savedMethod, savedCustomPos, savedSourceColor };
 }
 
 function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
@@ -150,7 +153,16 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
     0;
   const combinedSizes = items.reduce((combined, item) => {
     if (item.size_breakdown && typeof item.size_breakdown === "object") {
-      Object.assign(combined, item.size_breakdown);
+      for (const [sizeCode, sizeData] of Object.entries(item.size_breakdown)) {
+        const current = combined[sizeCode] || {};
+        const next = typeof sizeData === "object" && sizeData !== null
+          ? sizeData
+          : { qty: Number(sizeData) || 0, surcharge: 0 };
+        combined[sizeCode] = {
+          ...next,
+          qty: (Number(current.qty) || 0) + (Number(next.qty) || 0),
+        };
+      }
     }
     return combined;
   }, {});
@@ -161,13 +173,13 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
     ? `${productBaseName} ${materialName}`
     : productBaseName;
 
-  const colorName = primaryItem.color_name || "Standar";
   const sleeveType = primaryItem.sleeve_type || "None";
   const printCode = primaryItem.print_code || "A.custom";
 
-  const { savedMethod, savedCustomPos } = extractSavedMethodAndCustomPos(
+  const { savedMethod, savedCustomPos, savedSourceColor } = extractSavedMethodAndCustomPos(
     primaryItem.custom_print_notes
   );
+  const colorName = primaryItem.color_name || savedSourceColor || "Standar";
   const customMethod =
     savedMethod || primaryItem.custom_method || "Sablon DTF";
 
@@ -198,8 +210,10 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
 
   const aiDays = Number(row.ai_predicted_days) || null;
   const orderDateObj = row.order_date ? new Date(row.order_date) : new Date();
-  const aiFinishObj = aiDays ? new Date(orderDateObj) : null;
-  if (aiFinishObj) aiFinishObj.setDate(aiFinishObj.getDate() + aiDays);
+  const aiFinishObj = row.ai_estimated_completion_date
+    ? new Date(row.ai_estimated_completion_date)
+    : aiDays ? new Date(orderDateObj) : null;
+  if (aiFinishObj && !row.ai_estimated_completion_date) aiFinishObj.setDate(aiFinishObj.getDate() + aiDays);
 
   let aiDiffText = aiDays ? "Sesuai jadwal deadline" : "Prediksi belum tersedia";
   if (aiFinishObj && (row.deadline ?? row.deadline_date)) {
@@ -252,7 +266,11 @@ function buildOrderViewModel(row, items = [], payments = [], statusLogs = []) {
     aiEstimationDays: aiDays,
     aiFinishDate: aiFinishObj ? formatDateId(aiFinishObj) : "-",
     aiDiffText,
-    aiQueueLoad: aiDays ? `Normal (${totalQty} pcs ${customMethod} ${productBaseName})` : "Belum tersedia",
+    aiModelVersion: row.ai_model_version || "",
+    aiPredictionTotalQuantity: Number(row.ai_prediction_total_quantity) || 0,
+    aiPredictionStatus: row.ai_prediction_status || (aiDays ? "COMPLETED" : "PENDING"),
+    aiPredictionMessage: row.ai_prediction_message || "",
+    aiQueueLoad: aiDays ? `Model ${row.ai_model_version || "AI"} · ${Number(row.ai_prediction_total_quantity) || totalQty} pcs dianalisis` : "Belum tersedia",
     items,
     payments,
     statusLogs: statusLogs.map((log) => ({
@@ -294,6 +312,14 @@ const getAllOrders = async (req, res) => {
     return res.status(500).json({ message: "Gagal mengambil daftar pesanan." });
   }
 };
+const getDeadlineNotifications = async (req, res) => {
+  try {
+    return res.json(await orderService.getDeadlineNotifications());
+  } catch (err) {
+    console.error("Error getDeadlineNotifications:", err);
+    return res.status(500).json({ message: "Gagal mengambil notifikasi deadline." });
+  }
+};
 const getOrderById = async (req, res) => {
   try {
     const detail = await orderService.getOrderById(req.params.id);
@@ -302,6 +328,20 @@ const getOrderById = async (req, res) => {
   } catch (err) {
     console.error("Error getOrderById:", err);
     return res.status(500).json({ message: "Gagal mengambil detail pesanan." });
+  }
+};
+const predictOrderDuration = async (req, res) => {
+  try {
+    const result = await orderService.predictOrderDuration(req.params.id);
+    const detail = result.detail;
+    return res.json({
+      status: result.status,
+      message: result.message || "",
+      order: buildOrderViewModel(detail.order, detail.items, detail.payments, detail.logs),
+    });
+  } catch (err) {
+    console.error("Error predicting order duration:", err.message);
+    return res.status(err.status || 500).json({ message: err.message || "Prediksi pesanan gagal." });
   }
 };
 // PATCH /api/orders/:id/status
@@ -331,8 +371,10 @@ const updateOrderDetails = async (req, res) => {
 module.exports = {
   createOrder,
   getAllOrders,
+  getDeadlineNotifications,
   getOrderCatalog,
   getOrderById,
+  predictOrderDuration,
   updateOrderStatus,
   updateOrderDetails,
 };

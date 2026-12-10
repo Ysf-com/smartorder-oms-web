@@ -11,6 +11,7 @@ import OrderDetailPage from "./features/orders/pages/OrderDetailPage";
 import DocumentsPage from "./features/documents/pages/DocumentsPage";
 import CatalogPage from "./features/catalog/pages/CatalogPage";
 import CreateOrderModal from "./features/orders/components/CreateOrderModal";
+import SettingsPage from "./pages/SettingsPage";
 import { orderApi } from "./services/orderService";
 import "./App.css";
 
@@ -84,24 +85,36 @@ function OrdersWorkspace() {
   const handleMenuChange = (menu) => {
     setActiveMenu(menu);
     setSelectedOrder(null);
+    if (menu !== "Pesanan") setCreateOrderOpen(false);
   };
 
   const handleSelectOrder = async (order) => {
-    setSelectedOrder(order);
+    setSelectedOrder(null);
     try {
       const freshDetail = await orderApi.getById(order.id);
       setSelectedOrder(freshDetail);
     } catch {
-      // Tetap tampilkan data sementara jika fetch detail gagal
+      const cachedOrder = orders.find(
+        (item) =>
+          String(item.id) === String(order.id) ||
+          String(item.dbId) === String(order.id)
+      );
+      setSelectedOrder(cachedOrder || null);
     }
   };
 
-  const handleUpdateOrder = (updatedOrder) => {
+  const handleNotificationOrderSelect = (orderId) => {
+    setActiveMenu("Pesanan");
+    setCreateOrderOpen(false);
+    void handleSelectOrder({ id: orderId });
+  };
+
+  const handleUpdateOrder = useCallback((updatedOrder) => {
     setSelectedOrder(updatedOrder);
     setOrders((prev) =>
       prev.map((item) => (item.id === updatedOrder.id ? updatedOrder : item))
     );
-  };
+  }, []);
 
   const handleOrderCreated = (createdOrder) => {
     setCreateOrderOpen(false);
@@ -110,6 +123,10 @@ function OrdersWorkspace() {
   };
 
   const renderContent = () => {
+    if (activeMenu === "Pengaturan") {
+      return <SettingsPage />;
+    }
+
     if (selectedOrder) {
       return (
         <OrderDetailPage
@@ -158,6 +175,7 @@ function OrdersWorkspace() {
     <MainLayout
       activeMenu={activeMenu}
       onMenuChange={handleMenuChange}
+      onSelectOrder={handleNotificationOrderSelect}
       orderCount={orders.length}
     >
       {renderContent()}

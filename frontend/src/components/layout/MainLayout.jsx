@@ -6,6 +6,7 @@ export default function MainLayout({
   activeMenu,
   onMenuChange,
   orderCount = 0,
+  onSelectOrder,
   children,
 }) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -29,6 +30,7 @@ export default function MainLayout({
         <Topbar
           activeMenu={activeMenu}
           onOpenMobileMenu={() => setIsMobileOpen(true)}
+          onSelectOrder={onSelectOrder}
         />
         <main className="main-content">{children}</main>
       </div>

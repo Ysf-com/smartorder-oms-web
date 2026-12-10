@@ -39,6 +39,11 @@ export const authApi = {
       body: JSON.stringify({ identifier, password }),
     }),
   me: () => apiRequest('/auth/me'),
+  updateProfile: ({ username, email, avatar_data_url }) =>
+    apiRequest('/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ username, email, avatar_data_url }),
+    }),
   logout: () =>
     apiRequest('/auth/logout', {
       method: 'POST',

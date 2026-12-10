@@ -24,6 +24,8 @@ async function request(endpoint, options = {}) {
 export const orderApi = {
   getAll: () => request("/orders"),
 
+  getNotifications: () => request("/orders/notifications"),
+
   getCatalog: () => request("/orders/catalog"),
 
   extractOrderChat: (rawChat) =>
@@ -33,6 +35,9 @@ export const orderApi = {
     }),
 
   getById: (id) => request(`/orders/${encodeURIComponent(id)}`),
+
+  predictDuration: (id) =>
+    request(`/orders/${encodeURIComponent(id)}/prediction`, { method: "POST" }),
 
   create: (payload) =>
     request("/orders", {

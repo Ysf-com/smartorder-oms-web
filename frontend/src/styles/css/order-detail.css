@@ -607,6 +607,11 @@
   white-space: nowrap;
 }
 
+.ai-badge-ontime.late {
+  background: #FFF3E8;
+  color: #B54708;
+}
+
 .ai-est-label {
   font-size: 10px;
   color: #8D98A7;
@@ -639,6 +644,21 @@
   font-size: 11px;
   color: #546375;
   line-height: 1.45;
+}
+
+.ai-prediction-retry {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #362D80;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ai-prediction-retry:hover {
+  text-decoration: underline;
 }
 
 /* MODAL OVERLAY */

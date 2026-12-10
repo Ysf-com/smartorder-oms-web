@@ -331,12 +331,136 @@ async function getOrderById(id) {
        LEFT JOIN colors c ON c.id = oi.color_id
        LEFT JOIN print_configs cfg ON cfg.id = oi.print_config_id
        WHERE oi.order_id = $1 ORDER BY oi.id ASC`,
-      [id]
+      [order.id]
     ),
-    pool.query("SELECT * FROM payments WHERE order_id = $1 ORDER BY id ASC", [id]),
-    pool.query("SELECT * FROM order_status_logs WHERE order_id = $1 ORDER BY created_at ASC, id ASC", [id]),
+    pool.query("SELECT * FROM payments WHERE order_id = $1 ORDER BY id ASC", [order.id]),
+    pool.query("SELECT * FROM order_status_logs WHERE order_id = $1 ORDER BY created_at ASC, id ASC", [order.id]),
   ]);
   return { order, items: itemsRes.rows, payments: paymentsRes.rows, logs: logsRes.rows };
+}
+
+function predictionValueFromNotes(notes, label) {
+  const value = String(notes || "").split("|").map((part) => part.trim())
+    .find((part) => part.toLowerCase().startsWith(`${label.toLowerCase()}:`));
+  return value ? value.slice(label.length + 1).trim() || null : null;
+}
+
+function getPredictionProductType(productCode) {
+  return ({
+    KAOS: "Kaos",
+    POLO: "Kaos Polo",
+    TOPI: "Topi",
+    TOTEBAG_VELCRO: "Tote Bag",
+    TOTEBAG_ZIPPER: "Tote Bag",
+  })[productCode] || null;
+}
+
+function getPredictionSleeve(productCode, sleeveType) {
+  if (!["KAOS", "POLO"].includes(productCode)) return null;
+  const normalized = String(sleeveType || "").trim().toLowerCase();
+  if (!normalized) return null;
+  if (normalized.includes("3/4")) return undefined;
+  if (normalized.includes("short")) return "Short Sleeve";
+  if (normalized.includes("long")) return "Long Sleeve";
+  return undefined;
+}
+
+function getPredictionInput(detail) {
+  const unsupportedProduct = detail.items.find((item) => !getPredictionProductType(item.product_code));
+  if (unsupportedProduct) {
+    return { reason: `Prediksi AI belum mendukung produk ${unsupportedProduct.product_name || unsupportedProduct.product_code}.` };
+  }
+
+  const groupedItems = new Map();
+  for (const item of detail.items) {
+    const sleeve = getPredictionSleeve(item.product_code, item.sleeve_type);
+    if (sleeve === undefined) {
+      return { reason: `Prediksi AI belum mendukung tipe lengan ${item.sleeve_type} pada katalog.` };
+    }
+    const method = item.custom_method || predictionValueFromNotes(item.custom_print_notes, "Metode");
+    const code = item.print_code && item.print_code !== "A.custom" ? item.print_code : null;
+    const productType = getPredictionProductType(item.product_code);
+    const groupKey = JSON.stringify([productType, item.material || null, sleeve, method || null, code]);
+    if (!groupedItems.has(groupKey)) {
+      groupedItems.set(groupKey, {
+        product_type: productType,
+        sleeve_type: sleeve,
+        material: item.material || null,
+        customization_type: method || null,
+        customization_code: code,
+        size_breakdown: new Map(),
+      });
+    }
+    const group = groupedItems.get(groupKey);
+    group.size_breakdown.set(item.size_code,
+      (group.size_breakdown.get(item.size_code) || 0) + Number(item.quantity));
+  }
+
+  const items = Array.from(groupedItems.values(), (group) => ({
+    ...group,
+    size_breakdown: Array.from(group.size_breakdown, ([size, quantity]) => ({ size, quantity })),
+  }));
+  const totalQuantity = items.reduce((sum, item) => sum + item.size_breakdown
+    .reduce((itemSum, size) => itemSum + size.quantity, 0), 0);
+  const orderDate = detail.order.order_date instanceof Date
+    ? detail.order.order_date.toISOString().slice(0, 10)
+    : String(detail.order.order_date).slice(0, 10);
+  const stockStatus = String(detail.order.stock_status || "ready").toLowerCase() === "kosong"
+    ? "Kosong"
+    : "Ready";
+  const orderPriority = String(detail.order.priority || "normal").toLowerCase() === "mendesak"
+    ? "Urgent"
+    : "Normal";
+
+  return {
+    totalQuantity,
+    payload: { order_date: orderDate, stock_status: stockStatus, order_priority: orderPriority, items },
+  };
+}
+
+async function predictOrderDuration(id) {
+  const aiService = require("./aiService");
+  const detail = await getOrderById(id);
+  if (!detail) throw Object.assign(new Error("Pesanan tidak ditemukan."), { status: 404 });
+  const orderId = detail.order.id;
+  const currentStatus = detail.order.ai_prediction_status;
+
+  if (currentStatus === "COMPLETED") return { status: currentStatus, detail };
+  if (currentStatus === "UNSUPPORTED") {
+    return { status: currentStatus, message: detail.order.ai_prediction_message, detail };
+  }
+
+  const predictionInput = getPredictionInput(detail);
+  if (predictionInput.reason) {
+    await pool.query(
+      `UPDATE orders SET ai_prediction_status = 'UNSUPPORTED', ai_prediction_message = $1,
+       updated_at = NOW() WHERE id = $2`, [predictionInput.reason, orderId]
+    );
+    return { status: "UNSUPPORTED", message: predictionInput.reason, detail: await getOrderById(orderId) };
+  }
+
+  try {
+    const prediction = await aiService.predictProductionDuration(predictionInput.payload);
+    if (prediction.total_quantity !== predictionInput.totalQuantity) {
+      throw Object.assign(new Error(
+        `Prediksi AI menghitung ${prediction.total_quantity} pcs, sedangkan detail pesanan berjumlah ${predictionInput.totalQuantity} pcs.`
+      ), { status: 502 });
+    }
+    await pool.query(
+      `UPDATE orders SET ai_predicted_days = $1, ai_estimated_completion_date = $2,
+       ai_prediction_total_quantity = $3, ai_model_version = $4, ai_prediction_status = 'COMPLETED',
+       ai_prediction_message = NULL, updated_at = NOW() WHERE id = $5`,
+      [prediction.estimated_days, prediction.estimated_completion_date, prediction.total_quantity,
+        prediction.model_version, orderId]
+    );
+    return { status: "COMPLETED", detail: await getOrderById(orderId) };
+  } catch (err) {
+    await pool.query(
+      `UPDATE orders SET ai_prediction_status = 'FAILED', ai_prediction_message = $1,
+       updated_at = NOW() WHERE id = $2`, [String(err.message || "Prediksi AI gagal.").slice(0, 2000), orderId]
+    );
+    throw err;
+  }
 }
 
 async function getOrderListRows() {
@@ -380,6 +504,77 @@ async function getOrderListRows() {
     items: itemsByOrder.get(order.id) || [],
     payments: paymentsByOrder.get(order.id) || [],
   }));
+}
+
+function dateOnly(value) {
+  if (!value) return null;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  const match = String(value).match(/^\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : null;
+}
+
+function dayDifference(from, to) {
+  const fromDate = new Date(`${from}T00:00:00Z`);
+  const toDate = new Date(`${to}T00:00:00Z`);
+  return Math.round((toDate - fromDate) / 86400000);
+}
+
+function jakartaToday() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+async function getDeadlineNotifications(today = jakartaToday()) {
+  const result = await pool.query(
+    `SELECT id, order_number, customer_name, customer_institution, production_status,
+            deadline, ai_estimated_completion_date
+     FROM orders
+     WHERE UPPER(production_status) NOT IN ('COMPLETED', 'DONE')
+     ORDER BY deadline ASC NULLS LAST, ai_estimated_completion_date ASC NULLS LAST`
+  );
+
+  const notifications = [];
+  for (const order of result.rows) {
+    const orderCode = order.order_number || `Pesanan #${order.id}`;
+    const customer = order.customer_institution || order.customer_name || "Pelanggan";
+    const deadlines = [
+      { kind: "order-deadline", date: dateOnly(order.deadline), title: "Deadline Pesanan" },
+      ...(["READY_TO_SHIP", "READY", "COMPLETED", "DONE"].includes(String(order.production_status || "").toUpperCase())
+        ? []
+        : [{ kind: "production-deadline", date: dateOnly(order.ai_estimated_completion_date), title: "Deadline Produksi" }]),
+    ];
+
+    for (const deadline of deadlines) {
+      if (!deadline.date) continue;
+      const daysUntil = dayDifference(today, deadline.date);
+      if (daysUntil >= 0 && daysUntil !== 3 && daysUntil !== 1 && daysUntil !== 0) continue;
+
+      const overdueDays = Math.abs(daysUntil);
+      const when = daysUntil < 0
+        ? `terlambat ${overdueDays} hari`
+        : daysUntil === 0 ? "jatuh tempo hari ini" : `jatuh tempo ${daysUntil} hari lagi`;
+      const scheduleKey = daysUntil < 0 ? `overdue-${today}` : `due-${daysUntil}`;
+      notifications.push({
+        id: `${order.id}:${deadline.kind}:${deadline.date}:${scheduleKey}`,
+        orderId: order.order_number || order.id,
+        type: deadline.kind === "production-deadline" ? "deadline" : "order",
+        title: deadline.title,
+        desc: `${orderCode} (${customer}) ${when}.`,
+        time: daysUntil < 0
+          ? `Terlambat ${overdueDays} hari`
+          : daysUntil === 0 ? "Hari ini" : daysUntil === 1 ? "Besok" : "3 hari lagi",
+        dueDate: deadline.date,
+        daysUntil,
+      });
+    }
+  }
+  return notifications;
 }
 
 // GET /api/orders
@@ -443,7 +638,10 @@ async function updateOrderDetails(id, payload) {
        customer_name = COALESCE($2, customer_name), customer_whatsapp = COALESCE($3, customer_whatsapp),
        shipping_address = COALESCE($4, shipping_address), deadline = $5,
        notes = COALESCE($6, notes), subtotal_amount = $7, discount_amount = $8,
-       total_amount = $9, updated_at = NOW() WHERE id = $10`,
+       total_amount = $9, ai_predicted_days = NULL, ai_estimated_completion_date = NULL,
+       ai_prediction_total_quantity = NULL, ai_model_version = NULL,
+       ai_prediction_status = 'PENDING', ai_prediction_message = NULL,
+       updated_at = NOW() WHERE id = $10`,
       [customer ?? order.customer_institution, contact ?? order.customer_name,
         phone ?? order.customer_whatsapp, address ?? order.shipping_address,
         parseDateInputToIso(deadline) || order.deadline, notes ?? order.notes,
@@ -503,6 +701,6 @@ async function updateOrderDetails(id, payload) {
 }
 
 module.exports = {
-  getOrderCatalog, createOrder, getOrderById, getOrderListRows,
-  updateOrderStatus, updateOrderDetails,
+  getOrderCatalog, createOrder, getOrderById, getOrderListRows, predictOrderDuration,
+  getDeadlineNotifications, updateOrderStatus, updateOrderDetails,
 };
