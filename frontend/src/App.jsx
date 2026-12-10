@@ -5,6 +5,7 @@ import LoginPage from "./pages/LoginPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import MainLayout from "./components/layout/MainLayout";
+import DashboardPage from "./features/dashboard/pages/DashboardPage";
 import OrderListPage from "./features/orders/pages/OrderListPage";
 import OrderDetailPage from "./features/orders/pages/OrderDetailPage";
 import DocumentsPage from "./features/documents/pages/DocumentsPage";
@@ -51,7 +52,8 @@ function PublicAuthRoute({ children }) {
 }
 
 function OrdersWorkspace() {
-  const [activeMenu, setActiveMenu] = useState("Pesanan");
+  const { user } = useAuth();
+  const [activeMenu, setActiveMenu] = useState("Dashboard");
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState("");
@@ -108,14 +110,6 @@ function OrdersWorkspace() {
   };
 
   const renderContent = () => {
-    if (activeMenu === "Dokumen") {
-      return <DocumentsPage orders={orders} />;
-    }
-
-    if (activeMenu === "Katalog Produk") {
-      return <CatalogPage />;
-    }
-
     if (selectedOrder) {
       return (
         <OrderDetailPage
@@ -127,6 +121,25 @@ function OrdersWorkspace() {
           onUpdateOrder={handleUpdateOrder}
         />
       );
+    }
+
+    if (activeMenu === "Dashboard") {
+      return (
+        <DashboardPage
+          user={user}
+          orders={orders}
+          onSelectOrder={handleSelectOrder}
+          onNavigateMenu={handleMenuChange}
+        />
+      );
+    }
+
+    if (activeMenu === "Dokumen") {
+      return <DocumentsPage orders={orders} />;
+    }
+
+    if (activeMenu === "Katalog Produk") {
+      return <CatalogPage />;
     }
 
     return (

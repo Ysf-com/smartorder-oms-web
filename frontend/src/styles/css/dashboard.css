@@ -1,0 +1,220 @@
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 24px;
+}
+
+.dashboard-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dashboard-header h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+
+.dashboard-header p {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+.dashboard-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-dash-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-dash-secondary:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+/* HERO BANNER (GRADASI SAMA PERSIS DENGAN .add-order-button) */
+.dashboard-hero-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 28px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #2d3270 0%, #37649f 52%, #47aed8 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(45, 50, 112, 0.22);
+}
+
+.dashboard-greeting-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.dashboard-hero-content h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.dashboard-hero-content p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 620px;
+}
+
+.dashboard-hero-art {
+  flex-shrink: 0;
+  opacity: 0.92;
+}
+
+/* EMBED CONTAINER */
+.dashboard-embed-wrapper {
+  position: relative;
+  width: 100%;
+  min-height: 420px;
+  border-radius: 16px;
+  background: transparent;
+}
+
+.dashboard-embed-loader {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  z-index: 2;
+}
+
+.dashboard-embed-loader strong {
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.dashboard-embed-loader p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+  max-width: 420px;
+}
+
+.dashboard-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #dbeafe;
+  border-top-color: #37649f;
+  border-radius: 50%;
+  animation: dashSpin 0.8s linear infinite;
+}
+
+.dashboard-fallback-link {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #37649f;
+  text-decoration: none;
+}
+
+.dashboard-fallback-link:hover {
+  text-decoration: underline;
+}
+
+/* TOOLBAR PESANAN TERBARU DI ATAS .order-table */
+.dashboard-recent-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 20px 22px 14px;
+}
+
+.dashboard-recent-toolbar h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.dashboard-recent-toolbar p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.btn-view-all-orders {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #f0f9ff;
+  color: #0284c7;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.btn-view-all-orders:hover {
+  background: #e0f2fe;
+}
+
+@keyframes dashSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-hero-art {
+    display: none;
+  }
+}

@@ -3,7 +3,6 @@ const RAW_API_URL =
   import.meta.env.VITE_API_URL ||
   "http://localhost:5000";
 
-// Bersihkan "/api" di akhir jika ada, supaya URL menjadi "http://localhost:5000"
 const API_URL = RAW_API_URL.replace(/\/api\/?$/, "");
 
 export async function createDocumentApi(payload) {
@@ -13,8 +12,8 @@ export async function createDocumentApi(payload) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-    
       document_number: payload.document_number,
+      order_id: order.dbId || order.id,
       order_code: order.id,
       customer_name: order.customer,
       contact_person: order.contact,
@@ -46,7 +45,11 @@ export async function createDocumentApi(payload) {
   return data;
 }
 
-export async function downloadDocumentPdfApi(documentId, documentNumber, includeSignature = true) {
+export async function downloadDocumentPdfApi(
+  documentId,
+  documentNumber,
+  includeSignature = true
+) {
   const response = await fetch(
     `${API_URL}/api/documents/${documentId}/download?include_signature=${includeSignature}`
   );
@@ -71,4 +74,15 @@ export async function getDocumentsApi() {
     throw new Error("Gagal mengambil daftar dokumen");
   }
   return response.json();
+}
+
+export async function deleteDocumentApi(documentId) {
+  const response = await fetch(`${API_URL}/api/documents/${documentId}`, {
+    method: "DELETE",
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || "Gagal menghapus dokumen");
+  }
+  return data;
 }

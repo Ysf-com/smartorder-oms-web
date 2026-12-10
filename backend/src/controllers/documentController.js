@@ -138,6 +138,7 @@ const createDocument = async (req, res) => {
 const downloadDocumentPdf = async (req, res) => {
   try {
     const { id } = req.params;
+    const includeSignature = req.query.include_signature !== "false";
     const result = await pool.query("SELECT * FROM documents WHERE id = $1", [
       id,
     ]);
@@ -146,7 +147,7 @@ const downloadDocumentPdf = async (req, res) => {
       return res.status(404).json({ message: "Dokumen tidak ditemukan" });
     }
 
-    buildDocumentPdf(result.rows[0], res);
+    buildDocumentPdf(result.rows[0], res, { includeSignature });
   } catch (err) {
     console.error("Error downloadDocumentPdf:", err);
     res.status(500).json({ message: "Gagal mengunduh PDF dokumen" });

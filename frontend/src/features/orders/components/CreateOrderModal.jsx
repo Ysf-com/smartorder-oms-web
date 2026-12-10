@@ -373,7 +373,7 @@ export default function CreateOrderModal({ onClose, onCreated }) {
     setSaving(true);
     const payload = {
       ...form,
-      items: form.items.map(({ key, ...entry }) => entry),
+      items: form.items.map((entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => field !== "key"))),
     };
     try {
       const created = await orderApi.create(payload);

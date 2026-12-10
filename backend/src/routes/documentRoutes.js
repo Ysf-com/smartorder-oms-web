@@ -4,10 +4,12 @@ const {
   getAllDocuments,
   createDocument,
   downloadDocumentPdf,
+  deleteDocument,
 } = require("../controllers/documentController");
 
 router.get("/", getAllDocuments);
 router.post("/", createDocument);
 router.get("/:id/download", downloadDocumentPdf);
+router.delete("/:id", deleteDocument);
 
 module.exports = router;

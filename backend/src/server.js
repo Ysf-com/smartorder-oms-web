@@ -6,6 +6,7 @@ const documentRoutes = require('./routes/documentRoutes');
 const authRoutes = require('./routes/auth.routes');
 const orderRoutes = require('./routes/orderRoutes');
 const aiRoutes = require('./routes/aiRoutes');
+const catalogRoutes = require('./routes/catalogRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -39,6 +40,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/catalog', catalogRoutes);
 
 // Global error handler
 app.use((err, req, res, next) => {
