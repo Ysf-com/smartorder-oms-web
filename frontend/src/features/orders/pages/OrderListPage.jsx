@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import PageTransition from "../../../components/common/PageTransition";
 import { item } from "../../../components/common/pageTransitionVariants";
 import "../../../styles/css/documents.css";
@@ -175,8 +175,7 @@ export default function OrderListPage({
                 }`}
                 onClick={() => changeTab(tab.label)}
               >
-                {tab.label}
-                <span>{tab.count}</span>
+                {tab.label} ({tab.count})
               </button>
             ))}
           </div>
@@ -219,148 +218,158 @@ export default function OrderListPage({
           </div>
         </div>
 
-        <div className="order-table-scroll">
-          <table className="order-table">
-            <thead>
-              <tr>
-                <th>ID PESANAN</th>
-                <th>PELANGGAN</th>
-                <th>PRODUK</th>
-                <th>TOTAL</th>
-                <th>STATUS</th>
-                <th>TENGGAT WAKTU</th>
-                <th>AKSI</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="7" className="empty-orders">
-                    Memuat daftar pesanan dari database...
-                  </td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan="7" className="empty-orders">
-                    {error}{" "}
-                    {onRetry && (
-                      <button
-                        type="button"
-                        onClick={onRetry}
-                        style={{
-                          marginLeft: "8px",
-                          textDecoration: "underline",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Coba lagi
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ) : visibleOrders.length > 0 ? (
-                visibleOrders.map((order) => (
-                  <tr key={order.id}>
-                    <td>
-                      <strong className="order-id">
-                        {order.id.length > 10 ? (
-                          <>
-                            {order.id.slice(0, 11)}
-                            <br />
-                            {order.id.slice(11)}
-                          </>
-                        ) : (
-                          order.id
-                        )}
-                      </strong>
-                      <span className="cell-subtext">{order.date}</span>
-                    </td>
-
-                    <td>
-                      <strong className="customer-name">
-                        {order.customer}
-                      </strong>
-                      <span className="cell-subtext">{order.contact}</span>
-                    </td>
-
-                    <td className="product-cell">{order.product}</td>
-
-                    <td>
-                      <strong className="order-total">
-                        Rp {formatCurrency(order.total)}
-                      </strong>
-                    </td>
-
-                    <td>
-                      <StatusBadge status={order.status} />
-                    </td>
-
-                    <td className="deadline-cell">{order.deadline}</td>
-
-                    <td>
-                      <button
-                        type="button"
-                        className="detail-button"
-                        onClick={() => onSelectOrder?.(order)}
-                        aria-label={`Lihat detail ${order.id}`}
-                        title="Lihat detail pesanan"
-                      >
-                        <ChevronRight size={17} />
-                      </button>
-                    </td>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${activeTab}-${safePage}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="order-table-scroll">
+              <table className="order-table">
+                <thead>
+                  <tr>
+                    <th>ID PESANAN</th>
+                    <th>PELANGGAN</th>
+                    <th>PRODUK</th>
+                    <th>TOTAL</th>
+                    <th>STATUS</th>
+                    <th>TENGGAT WAKTU</th>
+                    <th>AKSI</th>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan="7" className="empty-orders">
-                    Pesanan tidak ditemukan.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
 
-        <div className="order-pagination">
-          <span>
-            Menampilkan {visibleOrders.length} dari {filteredOrders.length}{" "}
-            pesanan
-          </span>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan="7" className="empty-orders">
+                        Memuat daftar pesanan dari database...
+                      </td>
+                    </tr>
+                  ) : error ? (
+                    <tr>
+                      <td colSpan="7" className="empty-orders">
+                        {error}{" "}
+                        {onRetry && (
+                          <button
+                            type="button"
+                            onClick={onRetry}
+                            style={{
+                              marginLeft: "8px",
+                              textDecoration: "underline",
+                              cursor: "pointer",
+                            }}
+                          >
+                            Coba lagi
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ) : visibleOrders.length > 0 ? (
+                    visibleOrders.map((order) => (
+                      <tr key={order.id}>
+                        <td>
+                          <strong className="order-id">
+                            {order.id.length > 10 ? (
+                              <>
+                                {order.id.slice(0, 11)}
+                                <br />
+                                {order.id.slice(11)}
+                              </>
+                            ) : (
+                              order.id
+                            )}
+                          </strong>
+                          <span className="cell-subtext">{order.date}</span>
+                        </td>
 
-          <div className="pagination-buttons">
-            <button
-              type="button"
-              disabled={safePage === 1}
-              onClick={() => setPage((current) => current - 1)}
-              aria-label="Halaman sebelumnya"
-            >
-              <ChevronLeft size={16} />
-            </button>
+                        <td>
+                          <strong className="customer-name">
+                            {order.customer}
+                          </strong>
+                          <span className="cell-subtext">{order.contact}</span>
+                        </td>
 
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map(
-              (number) => (
+                        <td className="product-cell">{order.product}</td>
+
+                        <td>
+                          <strong className="order-total">
+                            Rp {formatCurrency(order.total)}
+                          </strong>
+                        </td>
+
+                        <td>
+                          <StatusBadge status={order.status} />
+                        </td>
+
+                        <td className="deadline-cell">{order.deadline}</td>
+
+                        <td>
+                          <button
+                            type="button"
+                            className="detail-button"
+                            onClick={() => onSelectOrder?.(order)}
+                            aria-label={`Lihat detail ${order.id}`}
+                            title="Lihat detail pesanan"
+                          >
+                            <ChevronRight size={17} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan="7" className="empty-orders">
+                        Pesanan tidak ditemukan.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="order-pagination">
+              <span>
+                Menampilkan {visibleOrders.length} dari {filteredOrders.length}{" "}
+                pesanan
+              </span>
+
+              <div className="pagination-buttons">
                 <button
                   type="button"
-                  key={number}
-                  className={safePage === number ? "current-page" : ""}
-                  onClick={() => setPage(number)}
+                  disabled={safePage === 1}
+                  onClick={() => setPage((current) => current - 1)}
+                  aria-label="Halaman sebelumnya"
                 >
-                  {number}
+                  <ChevronLeft size={16} />
                 </button>
-              )
-            )}
 
-            <button
-              type="button"
-              disabled={safePage === totalPages}
-              onClick={() => setPage((current) => current + 1)}
-              aria-label="Halaman berikutnya"
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                  (number) => (
+                    <button
+                      type="button"
+                      key={number}
+                      className={safePage === number ? "current-page" : ""}
+                      onClick={() => setPage(number)}
+                    >
+                      {number}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  disabled={safePage === totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                  aria-label="Halaman berikutnya"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        </AnimatePresence>
       </motion.section>
 
       <motion.footer variants={item} className="order-footer">

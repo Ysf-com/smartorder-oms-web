@@ -40,24 +40,8 @@ const STATUS_STEPS = [
 const formatCurrency = (value) =>
   new Intl.NumberFormat("id-ID").format(value || 0);
 
-function StatusBadge({ status }) {
-  const statusClass = {
-    Produksi: "production",
-    "Menunggu DP": "waiting",
-    "Siap Dikirim": "ready",
-    Selesai: "completed",
-    Quotation: "quotation",
-  };
-
-  return (
-    <span className={`order-status ${statusClass[status] || ""}`}>
-      <span className="status-dot" />
-      {status}
-    </span>
-  );
-}
-
 function mapOrderToView(order) {
+  const firstItem = Array.isArray(order?.items) ? order.items[0] || {} : {};
   return {
     id: order?.id || "-",
     date: order?.date || "-",
@@ -66,6 +50,7 @@ function mapOrderToView(order) {
     phone: order?.phone || "-",
     address: order?.address || "-",
     productName: order?.productName || "-",
+    material: order?.material || firstItem.material || "-",
     method: order?.method || "-",
     color: order?.color || "-",
     sleeveType: order?.sleeveType || "-",
@@ -91,7 +76,25 @@ function mapOrderToView(order) {
     aiPredictionStatus:
       order?.aiPredictionStatus || (order?.aiEstimationDays ? "COMPLETED" : "PENDING"),
     aiPredictionMessage: order?.aiPredictionMessage || "",
+    items: Array.isArray(order?.items) ? order.items : [],
   };
+}
+
+function StatusBadge({ status }) {
+  const statusClass = {
+    Produksi: "production",
+    "Menunggu DP": "waiting",
+    "Siap Dikirim": "ready",
+    Selesai: "completed",
+    Quotation: "quotation",
+  };
+
+  return (
+    <span className={`order-status ${statusClass[status] || ""}`}>
+      <span className="status-dot" />
+      {status}
+    </span>
+  );
 }
 
 export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
@@ -126,7 +129,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
       .then((result) => {
         if (cancelled) return;
         if (result.order) {
-          setCurrentOrder(result.order);
+          setCurrentOrder(mapOrderToView(result.order));
           onUpdateOrder?.(result.order);
         }
         if (result.status === "UNSUPPORTED") {
@@ -216,7 +219,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         newStatus
       );
 
-      setCurrentOrder(updatedFromServer);
+      setCurrentOrder(mapOrderToView(updatedFromServer));
       onUpdateOrder?.(updatedFromServer);
       setActiveModal(null);
 
@@ -237,21 +240,26 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
 
   const handleSaveEditOrder = async (updatedFromModal) => {
     try {
+      const nextSleeve =
+        updatedFromModal.sleeveType ||
+        updatedFromModal.sleeve ||
+        currentOrder.sleeveType;
+
       const mergedPayload = {
         ...currentOrder,
         ...updatedFromModal,
-        sleeveType: updatedFromModal.sleeve || currentOrder.sleeveType,
-        sleeveDesc: (updatedFromModal.sleeve || "")
-          .toLowerCase()
-          .includes("short")
+        sleeveType: nextSleeve,
+        sleeveDesc: nextSleeve.toLowerCase().includes("short")
           ? "Lengan Pendek"
-          : (updatedFromModal.sleeve || "").toLowerCase().includes("long")
+          : nextSleeve.toLowerCase().includes("long")
           ? "Lengan Panjang"
           : "",
         customPosition:
-          updatedFromModal.customPosition || updatedFromModal.printPosition
-            ? "Custom Posisi (Bebas / Kustomisasi Area Cetak)"
-            : `Katalog Posisi ${updatedFromModal.printPosition}`,
+          updatedFromModal.printPosition === "A.custom"
+            ? updatedFromModal.customPosition ||
+              "Custom Posisi (Bebas / Kustomisasi Area Cetak)"
+            : updatedFromModal.customPosition ||
+              `Katalog Posisi ${updatedFromModal.printPosition}`,
       };
 
       const savedFromServer = await orderApi.update(
@@ -259,7 +267,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
         mergedPayload
       );
 
-      setCurrentOrder(savedFromServer);
+      setCurrentOrder(mapOrderToView(savedFromServer));
       onUpdateOrder?.(savedFromServer);
       setActiveModal(null);
 
@@ -307,6 +315,11 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
       );
     }
   };
+
+  const resolvedMaterial =
+    currentOrder.material && currentOrder.material !== "-"
+      ? currentOrder.material
+      : currentOrder.items?.[0]?.material || "-";
 
   return (
     <PageTransition className="detail-page">
@@ -429,6 +442,10 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
 
             <div className="spec-grid">
               <div>
+                <span className="meta-label">Bahan / Material</span>
+                <span className="meta-value">{resolvedMaterial}</span>
+              </div>
+              <div>
                 <span className="meta-label">Warna</span>
                 <span className="meta-value">{currentOrder.color}</span>
               </div>
@@ -441,15 +458,20 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
                   </small>
                 </span>
               </div>
+
               <div>
                 <span className="meta-label">Metode</span>
                 <span className="meta-value">{currentOrder.method}</span>
               </div>
-
               <div>
                 <span className="meta-label">Ukuran</span>
                 <span className="meta-value">{currentOrder.sizes}</span>
               </div>
+              <div>
+                <span className="meta-label">Deadline</span>
+                <span className="meta-value">{currentOrder.deadline}</span>
+              </div>
+
               <div className="span-2">
                 <span className="meta-label">Posisi Sablon / Custom</span>
                 <span className="meta-value">
@@ -458,11 +480,6 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
                   </span>
                   {currentOrder.customPosition}
                 </span>
-              </div>
-
-              <div>
-                <span className="meta-label">Deadline</span>
-                <span className="meta-value">{currentOrder.deadline}</span>
               </div>
             </div>
 

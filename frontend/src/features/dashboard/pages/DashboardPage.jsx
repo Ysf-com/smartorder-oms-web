@@ -498,7 +498,7 @@ export default function DashboardPage({
       {/* HEADER */}
       <motion.div variants={item} className="dashboard-header">
         <div>
-          <span className="documents-eyebrow">ORDER MANAGEMENT</span>
+          <span className="documents-eyebrow">OVERVIEW & BUSINESS INSIGHT</span>
           <h1>Dashboard &amp; Analitik Bisnis</h1>
           <p>
             Pantau ringkasan pesanan operasional, tren penjualan, dan performa

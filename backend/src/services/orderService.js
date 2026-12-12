@@ -626,70 +626,244 @@ async function updateOrderDetails(id, payload) {
       `SELECT * FROM orders WHERE ${numeric ? "id" : "order_number"} = $1 FOR UPDATE`,
       [numeric ? Number(id) : id]
     );
-    if (!result.rows.length) throw Object.assign(new Error("Pesanan tidak ditemukan."), { status: 404 });
+    if (!result.rows.length) {
+      throw Object.assign(new Error("Pesanan tidak ditemukan."), { status: 404 });
+    }
     const order = result.rows[0];
-    const { customer, contact, phone, address, color, sleeve, sleeveType, method,
-      sizes, printPosition, customPosition, deadline, notes, subtotal, discount, total } = payload;
-    const nextSubtotal = subtotal !== undefined ? Number(subtotal) : Number(order.subtotal_amount);
-    const nextDiscount = discount !== undefined ? Number(discount) : Number(order.discount_amount);
-    const nextTotal = total !== undefined ? Number(total) : Math.max(0, nextSubtotal - nextDiscount);
-    await client.query(
-      `UPDATE orders SET customer_institution = COALESCE($1, customer_institution),
-       customer_name = COALESCE($2, customer_name), customer_whatsapp = COALESCE($3, customer_whatsapp),
-       shipping_address = COALESCE($4, shipping_address), deadline = $5,
-       notes = COALESCE($6, notes), subtotal_amount = $7, discount_amount = $8,
-       total_amount = $9, ai_predicted_days = NULL, ai_estimated_completion_date = NULL,
-       ai_prediction_total_quantity = NULL, ai_model_version = NULL,
-       ai_prediction_status = 'PENDING', ai_prediction_message = NULL,
-       updated_at = NOW() WHERE id = $10`,
-      [customer ?? order.customer_institution, contact ?? order.customer_name,
-        phone ?? order.customer_whatsapp, address ?? order.shipping_address,
-        parseDateInputToIso(deadline) || order.deadline, notes ?? order.notes,
-        nextSubtotal, nextDiscount, nextTotal, order.id]
-    );
-    const itemRes = await client.query(
-      `SELECT oi.*, st.name AS sleeve_type FROM order_items oi
+
+    const {
+      customer,
+      contact,
+      phone,
+      address,
+      product_id,
+      material_id,
+      color_id,
+      sleeve_type_id,
+      print_config_id,
+      quantities,
+      color,
+      sleeve,
+      sleeveType,
+      method,
+      sizes,
+      printPosition,
+      customPosition,
+      deadline,
+      notes,
+      subtotal,
+      discount,
+      total,
+    } = payload;
+
+    const existingItemsRes = await client.query(
+      `SELECT oi.*, st.name AS sleeve_type, cfg.customization_code AS print_code
+       FROM order_items oi
        LEFT JOIN sleeve_types st ON st.id = oi.sleeve_type_id
-       WHERE oi.order_id = $1 ORDER BY oi.id ASC LIMIT 1`, [order.id]
+       LEFT JOIN print_configs cfg ON cfg.id = oi.print_config_id
+       WHERE oi.order_id = $1 ORDER BY oi.id ASC`,
+      [order.id]
     );
-    if (itemRes.rows.length) {
-      const item = itemRes.rows[0];
-      let colorId = item.color_id;
-      let configId = item.print_config_id;
-      if (color) {
-        const found = await client.query("SELECT id FROM colors WHERE LOWER(name) = LOWER($1) LIMIT 1", [color.trim()]);
-        if (found.rows.length) colorId = found.rows[0].id;
-      }
-      if (printPosition && item.product_id) {
-        const found = await client.query(
-          `SELECT ppc.print_config_id AS id FROM product_print_configs ppc
-           JOIN print_configs cfg ON cfg.id = ppc.print_config_id
-           WHERE ppc.product_id = $1 AND LOWER(cfg.customization_code) = LOWER($2) LIMIT 1`,
-          [item.product_id, printPosition.trim()]
+    const baseItem = existingItemsRes.rows[0] || {};
+
+    // Tentukan product_id & material_id terbaru
+    const targetProductId = product_id ? Number(product_id) : baseItem.product_id;
+    const targetMaterialId = material_id ? Number(material_id) : baseItem.material_id;
+
+    // Tentukan color_id terbaru
+    let targetColorId = color_id !== undefined ? (color_id ? Number(color_id) : null) : baseItem.color_id;
+    if (!color_id && color) {
+      const foundColor = await client.query(
+        "SELECT id FROM colors WHERE LOWER(name) = LOWER($1) LIMIT 1",
+        [color.trim()]
+      );
+      if (foundColor.rows.length) targetColorId = foundColor.rows[0].id;
+    }
+
+    // Tentukan sleeve_type_id terbaru
+    let targetSleeveId = baseItem.sleeve_type_id;
+    if (sleeve_type_id !== undefined) {
+      targetSleeveId = sleeve_type_id && sleeve_type_id !== "none" ? Number(sleeve_type_id) : null;
+    } else if (sleeveType || sleeve) {
+      const sleeveName = (sleeveType || sleeve).trim();
+      if (sleeveName.toLowerCase() === "none") {
+        targetSleeveId = null;
+      } else {
+        const foundSleeve = await client.query(
+          "SELECT id FROM sleeve_types WHERE LOWER(name) = LOWER($1) LIMIT 1",
+          [sleeveName]
         );
-        if (found.rows.length) configId = found.rows[0].id;
+        if (foundSleeve.rows.length) targetSleeveId = foundSleeve.rows[0].id;
       }
-      const breakdown = {};
-      for (const part of String(sizes || "").split(",")) {
+    }
+
+    // Tentukan print_config_id terbaru
+    let targetConfigId =
+      print_config_id !== undefined
+        ? print_config_id
+          ? Number(print_config_id)
+          : null
+        : baseItem.print_config_id;
+    if (!print_config_id && printPosition && targetProductId) {
+      const foundCfg = await client.query(
+        `SELECT ppc.print_config_id AS id FROM product_print_configs ppc
+         JOIN print_configs cfg ON cfg.id = ppc.print_config_id
+         WHERE ppc.product_id = $1 AND LOWER(cfg.customization_code) = LOWER($2) LIMIT 1`,
+        [targetProductId, printPosition.trim()]
+      );
+      if (foundCfg.rows.length) targetConfigId = foundCfg.rows[0].id;
+    }
+
+    // Parse rincian kuantitas per ukuran (baik dari object `quantities` maupun fallback string `sizes`)
+    const sizeEntries = [];
+    if (quantities && typeof quantities === "object") {
+      for (const [szCode, rawQty] of Object.entries(quantities)) {
+        const q = Number(rawQty) || 0;
+        if (q > 0) sizeEntries.push([szCode.trim(), q]);
+      }
+    } else if (sizes) {
+      for (const part of String(sizes).split(",")) {
         const match = part.trim().match(/^([A-Za-z0-9\s]+?)\s*\((\d+)\)$/);
-        if (match && Number(match[2]) > 0) breakdown[match[1].trim()] = Number(match[2]);
+        if (match && Number(match[2]) > 0) {
+          sizeEntries.push([match[1].trim(), Number(match[2])]);
+        }
       }
-      const sizeCodes = Object.keys(breakdown);
-      const quantity = Object.values(breakdown).reduce((sum, value) => sum + value, 0);
-      const sleeveName = sleeveType || sleeve || item.sleeve_type;
+    }
+
+    let calculatedSubtotal =
+      subtotal !== undefined ? Number(subtotal) : Number(order.subtotal_amount);
+
+    if (targetProductId && targetMaterialId && sizeEntries.length > 0) {
+      const prodRes = await client.query(
+        `SELECT min_grosir_qty FROM products WHERE id = $1`,
+        [targetProductId]
+      );
+      const minGrosir = Number(prodRes.rows[0]?.min_grosir_qty || Infinity);
+      const totalQty = sizeEntries.reduce((sum, [, q]) => sum + q, 0);
+      const priceTier = totalQty >= minGrosir ? "GROSIR" : "SATUAN";
+
       const noteParts = [];
       if (method) noteParts.push(`Metode: ${method.trim()}`);
-      if (printPosition === "A.custom" && customPosition) noteParts.push(`Posisi Kustom: ${customPosition.trim()}`);
-      await client.query(
-        `UPDATE order_items SET color_id = $1, print_config_id = $2,
-         sleeve_type_id = (SELECT id FROM sleeve_types WHERE name = $3 LIMIT 1),
-         size_id = COALESCE((SELECT id FROM sizes WHERE code = $4 LIMIT 1), size_id),
-         quantity = COALESCE($5, quantity), line_total = unit_price * COALESCE($5, quantity),
-         custom_print_notes = $6 WHERE id = $7`,
-        [colorId, configId, sleeveName, sizeCodes[0] || null, quantity || null,
-          noteParts.length ? noteParts.join(" | ") : item.custom_print_notes, item.id]
-      );
+      if (printPosition === "A.custom" && customPosition) {
+        noteParts.push(`Posisi Kustom: ${customPosition.trim()}`);
+      }
+      const savedNotes = noteParts.length ? noteParts.join(" | ") : baseItem.custom_print_notes || null;
+
+      const preparedLines = [];
+      let itemsSubtotal = 0;
+
+      for (const [szCode, qty] of sizeEntries) {
+        const szRes = await client.query(
+          `SELECT id FROM sizes WHERE LOWER(code) = LOWER($1) LIMIT 1`,
+          [szCode]
+        );
+        if (!szRes.rows.length) {
+          throw Object.assign(new Error(`Ukuran ${szCode} tidak ditemukan di katalog.`), { status: 400 });
+        }
+        const sizeId = szRes.rows[0].id;
+
+        const ruleRes = await client.query(
+          `SELECT selling_price FROM product_price_rules
+           WHERE product_id = $1 AND material_id = $2
+             AND sleeve_type_id IS NOT DISTINCT FROM $3
+             AND size_id = $4 AND print_config_id IS NOT DISTINCT FROM $5
+             AND price_tier = $6
+           LIMIT 1`,
+          [targetProductId, targetMaterialId, targetSleeveId, sizeId, targetConfigId, priceTier]
+        );
+
+        const unitPrice = ruleRes.rows.length
+          ? Number(ruleRes.rows[0].selling_price)
+          : Number(baseItem.unit_price) || 0;
+        const lineTotal = unitPrice * qty;
+        itemsSubtotal += lineTotal;
+
+        preparedLines.push({
+          sizeId,
+          qty,
+          priceTier,
+          unitPrice,
+          lineTotal,
+        });
+      }
+
+      // Ganti baris order_items lama dengan rincian ukuran terbaru
+      await client.query(`DELETE FROM order_items WHERE order_id = $1`, [order.id]);
+
+      for (const line of preparedLines) {
+        await client.query(
+          `INSERT INTO order_items (
+             order_id, product_id, material_id, color_id, print_config_id,
+             sleeve_type_id, size_id, quantity, price_tier, is_custom,
+             unit_price, line_total, price_override_reason, print_position,
+             design_size, design_link, custom_print_notes
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+          [
+            order.id,
+            targetProductId,
+            targetMaterialId,
+            targetColorId,
+            targetConfigId,
+            targetSleeveId,
+            line.sizeId,
+            line.qty,
+            line.priceTier,
+            Boolean(baseItem.is_custom),
+            line.unitPrice,
+            line.lineTotal,
+            baseItem.price_override_reason || null,
+            printPosition || baseItem.print_position || null,
+            baseItem.design_size || null,
+            baseItem.design_link || null,
+            savedNotes,
+          ]
+        );
+      }
+
+      calculatedSubtotal = subtotal !== undefined ? Number(subtotal) : itemsSubtotal;
     }
+
+    const nextDiscount =
+      discount !== undefined ? Number(discount) : Number(order.discount_amount);
+    const additionalCost = Number(order.additional_cost) || 0;
+    const nextTotal =
+      total !== undefined
+        ? Number(total)
+        : Math.max(0, calculatedSubtotal - nextDiscount) + additionalCost;
+
+    await client.query(
+      `UPDATE orders SET
+         customer_institution = COALESCE($1, customer_institution),
+         customer_name = COALESCE($2, customer_name),
+         customer_whatsapp = COALESCE($3, customer_whatsapp),
+         shipping_address = COALESCE($4, shipping_address),
+         deadline = $5,
+         notes = COALESCE($6, notes),
+         subtotal_amount = $7,
+         discount_amount = $8,
+         total_amount = $9,
+         ai_predicted_days = NULL,
+         ai_estimated_completion_date = NULL,
+         ai_prediction_total_quantity = NULL,
+         ai_model_version = NULL,
+         ai_prediction_status = 'PENDING',
+         ai_prediction_message = NULL,
+         updated_at = NOW()
+       WHERE id = $10`,
+      [
+        customer ?? order.customer_institution,
+        contact ?? order.customer_name,
+        phone ?? order.customer_whatsapp,
+        address ?? order.shipping_address,
+        parseDateInputToIso(deadline) || order.deadline,
+        notes ?? order.notes,
+        calculatedSubtotal,
+        nextDiscount,
+        nextTotal,
+        order.id,
+      ]
+    );
+
     await client.query("COMMIT");
     return order.id;
   } catch (err) {

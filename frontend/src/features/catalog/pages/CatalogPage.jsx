@@ -18,6 +18,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import PageTransition from "../../../components/common/PageTransition";
+import { item } from "../../../components/common/pageTransitionVariants";
 import { catalogApi } from "../../../services/catalogService";
 import ActionFeedbackModal from "../../../components/common/ActionFeedbackModal";
 import "../../../styles/css/catalog.css";
@@ -94,9 +96,11 @@ export default function CatalogPage() {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
-  // Form Modal Tambah Produk (Jenis Produk & Material terpisah sesuai saran Ketua Tim)
+  // Form Modal Tambah Produk
   const [newProductType, setNewProductType] = useState("");
   const [newMaterialName, setNewMaterialName] = useState("");
+  const [isCustomProductType, setIsCustomProductType] = useState(false);
+  const [isCustomMaterialName, setIsCustomMaterialName] = useState(false);
   const [newDescription, setNewDescription] = useState("");
   const [newStartingPrice, setNewStartingPrice] = useState("");
   const [newLeadDays, setNewLeadDays] = useState("7");
@@ -111,6 +115,7 @@ export default function CatalogPage() {
   const [editIsActive, setEditIsActive] = useState(true);
   const [editMaterials, setEditMaterials] = useState([]);
   const [materialInputToAdd, setMaterialInputToAdd] = useState("");
+  const [isCustomManageMaterial, setIsCustomManageMaterial] = useState(false);
 
   // Tambah Print Config di dalam Kelola Produk
   const [newCfgCode, setNewCfgCode] = useState("");
@@ -222,7 +227,7 @@ export default function CatalogPage() {
     });
   }, [catalog.products, searchQuery, activeCategory, sortBy]);
 
-  // Warna preview di bagian bawah halaman (maks 8 warna utama, sisanya di modal Kelola Warna)
+  // Warna preview di bagian bawah halaman
   const previewColors = useMemo(() => {
     return catalog.colors
       .filter((c) => c.name.toLowerCase() !== "lainnya" && c.hex_code)
@@ -232,6 +237,8 @@ export default function CatalogPage() {
   const openAddModal = () => {
     setNewProductType("");
     setNewMaterialName("");
+    setIsCustomProductType(false);
+    setIsCustomMaterialName(false);
     setNewDescription("");
     setNewStartingPrice("");
     setNewLeadDays("7");
@@ -292,6 +299,7 @@ export default function CatalogPage() {
     setEditIsActive(Boolean(prod.is_active));
     setEditMaterials((prod.materials || []).map((m) => m.name));
     setMaterialInputToAdd("");
+    setIsCustomManageMaterial(false);
     setNewCfgCode("");
     setNewCfgMethod("Sablon DTF");
     setNewCfgDetails("");
@@ -304,6 +312,7 @@ export default function CatalogPage() {
       setEditMaterials((prev) => [...prev, clean]);
     }
     setMaterialInputToAdd("");
+    setIsCustomManageMaterial(false);
   };
 
   const handleRemoveMaterialChip = (matName) => {
@@ -439,9 +448,9 @@ export default function CatalogPage() {
   };
 
   return (
-    <div className="catalog-page">
+    <PageTransition className="catalog-page">
       {/* HEADER */}
-      <div className="catalog-header">
+      <motion.div variants={item} className="catalog-header">
         <div>
           <span className="catalog-eyebrow">MASTER CATALOG</span>
           <h1>Katalog Produk</h1>
@@ -459,10 +468,10 @@ export default function CatalogPage() {
           <Plus size={16} />
           <span>Tambah Produk</span>
         </button>
-      </div>
+      </motion.div>
 
       {/* KPI SUMMARY CARDS */}
-      <div className="catalog-stats-grid">
+      <motion.div variants={item} className="catalog-stats-grid">
         <div className="catalog-stat-card">
           <div className="catalog-stat-icon blue">
             <Box size={18} />
@@ -501,12 +510,12 @@ export default function CatalogPage() {
             <p>Area sablon dan bordir komputer</p>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* FILTER & SEARCH BAR */}
-      <div className="catalog-toolbar">
+      <motion.div variants={item} className="catalog-toolbar">
         <div className="catalog-search-box">
-          <Search size={15} />
+          <Search size={16} />
           <input
             type="text"
             value={searchQuery}
@@ -546,149 +555,165 @@ export default function CatalogPage() {
           </button>
         </div>
 
-        <div className="catalog-sort-box">
-          <span>Urutkan:</span>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-            <option value="popular">Urutan Katalog</option>
-            <option value="price_asc">Harga Terendah</option>
-            <option value="price_desc">Harga Tertinggi</option>
-            <option value="name_asc">Nama A–Z</option>
-          </select>
-        </div>
-      </div>
+        <select
+          className="catalog-filter-select"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+        >
+          <option value="popular">Urutan Katalog</option>
+          <option value="price_asc">Harga Terendah</option>
+          <option value="price_desc">Harga Tertinggi</option>
+          <option value="name_asc">Nama A–Z</option>
+        </select>
+
+        <button
+          type="button"
+          className="btn-catalog-reset"
+          onClick={() => {
+            setSearchQuery("");
+            setActiveCategory("all");
+            setSortBy("popular");
+          }}
+        >
+          <SlidersHorizontal size={15} />
+          <span>Reset</span>
+        </button>
+      </motion.div>
 
       {/* LOADING / ERROR / PRODUCT GRID */}
-      {loading ? (
-        <div className="catalog-state-box">
-          Memuat master data katalog produk dari database...
-        </div>
-      ) : error ? (
-        <div className="catalog-state-box error">
-          <AlertCircle size={18} />
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              setError("");
-              fetchCatalog();
-            }}
-          >
-            <RefreshCw size={14} /> Coba Lagi
-          </button>
-        </div>
-      ) : filteredProducts.length === 0 ? (
-        <div className="catalog-state-box">
-          Tidak ada produk atau material yang cocok dengan pencarian Anda.
-        </div>
-      ) : (
-        <div className="catalog-products-grid">
-          {filteredProducts.map((prod) => {
-            const theme = getProductVisualTheme(prod.code, prod.name);
-            const IconComp = theme.Icon;
-            const methodsText =
-              prod.methods && prod.methods.length > 0
-                ? prod.methods
-                    .map((m) =>
-                      m.toLowerCase().includes("bordir") ? "Bordir" : "Sablon"
-                    )
-                    .filter((v, i, arr) => arr.indexOf(v) === i)
-                    .join(" / ")
-                : "Sablon / Custom";
+      <motion.div variants={item}>
+        {loading ? (
+          <div className="catalog-state-box">
+            Memuat master data katalog produk dari database...
+          </div>
+        ) : error ? (
+          <div className="catalog-state-box error">
+            <AlertCircle size={18} />
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setError("");
+                fetchCatalog();
+              }}
+            >
+              <RefreshCw size={14} /> Coba Lagi
+            </button>
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="catalog-state-box">
+            Tidak ada produk atau material yang cocok dengan pencarian Anda.
+          </div>
+        ) : (
+          <div className="catalog-products-grid">
+            {filteredProducts.map((prod) => {
+              const theme = getProductVisualTheme(prod.code, prod.name);
+              const IconComp = theme.Icon;
+              const methodsText =
+                prod.methods && prod.methods.length > 0
+                  ? prod.methods
+                      .map((m) =>
+                        m.toLowerCase().includes("bordir") ? "Bordir" : "Sablon"
+                      )
+                      .filter((v, i, arr) => arr.indexOf(v) === i)
+                      .join(" / ")
+                  : "Sablon / Custom";
 
-            return (
-              <motion.div
-                key={prod.id}
-                className="catalog-product-card"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.22 }}
-              >
-                {/* ILLUSTRATION BANNER */}
-                <div
-                  className="catalog-card-banner"
-                  style={{ backgroundColor: theme.bg }}
+              return (
+                <motion.div
+                  key={prod.id}
+                  className="catalog-product-card"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22 }}
                 >
-                  <span
-                    className="catalog-banner-code"
-                    style={{ color: theme.color }}
-                  >
-                    {theme.badge}
-                  </span>
+                  {/* ILLUSTRATION BANNER */}
                   <div
-                    className="catalog-banner-icon"
-                    style={{ color: theme.color }}
+                    className="catalog-card-banner"
+                    style={{ backgroundColor: theme.bg }}
                   >
-                    <IconComp size={36} strokeWidth={1.6} />
-                  </div>
-                </div>
-
-                {/* CARD BODY */}
-                <div className="catalog-card-body">
-                  <div className="catalog-card-meta">
                     <span
-                      className={`catalog-status-pill ${
-                        prod.is_active ? "active" : "inactive"
-                      }`}
+                      className="catalog-banner-code"
+                      style={{ color: theme.color }}
                     >
-                      <span className="dot" />
-                      {prod.is_active ? "Aktif" : "Nonaktif"}
+                      {theme.badge}
                     </span>
-                    <span className="catalog-type-code">{prod.code}</span>
-                  </div>
-
-                  {/* JENIS PRODUK */}
-                  <h3 className="catalog-product-title">{prod.name}</h3>
-                  <p className="catalog-product-method">{methodsText}</p>
-
-                  {/* DAFTAR MATERIAL TERPISAH */}
-                  <div className="catalog-materials-wrap">
-                    <span className="catalog-materials-label">
-                      <Layers size={11} /> Material tersedia:
-                    </span>
-                    <div className="catalog-materials-chips">
-                      {prod.materials && prod.materials.length > 0 ? (
-                        prod.materials.map((mat) => (
-                          <span key={mat.id} className="catalog-mat-chip">
-                            {mat.name}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="catalog-mat-chip muted">
-                          Custom / Belum diatur
-                        </span>
-                      )}
+                    <div
+                      className="catalog-banner-icon"
+                      style={{ color: theme.color }}
+                    >
+                      <IconComp size={36} strokeWidth={1.6} />
                     </div>
                   </div>
 
-                  {/* PRICE ROW */}
-                  <div className="catalog-price-row">
-                    <span>Harga mulai dari</span>
-                    <strong>
-                      {prod.starting_price !== null
-                        ? `Rp${formatCurrency(prod.starting_price)}`
-                        : "Harga Kustom"}
-                    </strong>
-                  </div>
+                  {/* CARD BODY */}
+                  <div className="catalog-card-body">
+                    <div className="catalog-card-meta">
+                      <span
+                        className={`catalog-status-pill ${
+                          prod.is_active ? "active" : "inactive"
+                        }`}
+                      >
+                        <span className="dot" />
+                        {prod.is_active ? "Aktif" : "Nonaktif"}
+                      </span>
+                      <span className="catalog-type-code">{prod.code}</span>
+                    </div>
 
-                  {/* ACTION BUTTON */}
-                  <button
-                    type="button"
-                    className="btn-manage-product"
-                    onClick={() => openManageProduct(prod)}
-                  >
-                    <span>Kelola Produk</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
+                    {/* JENIS PRODUK */}
+                    <h3 className="catalog-product-title">{prod.name}</h3>
+                    <p className="catalog-product-method">{methodsText}</p>
+
+                    {/* DAFTAR MATERIAL TERPISAH */}
+                    <div className="catalog-materials-wrap">
+                      <span className="catalog-materials-label">
+                        <Layers size={11} /> Material tersedia:
+                      </span>
+                      <div className="catalog-materials-chips">
+                        {prod.materials && prod.materials.length > 0 ? (
+                          prod.materials.map((mat) => (
+                            <span key={mat.id} className="catalog-mat-chip">
+                              {mat.name}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="catalog-mat-chip muted">
+                            Custom / Belum diatur
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* PRICE ROW */}
+                    <div className="catalog-price-row">
+                      <span>Harga mulai dari</span>
+                      <strong>
+                        {prod.starting_price !== null
+                          ? `Rp${formatCurrency(prod.starting_price)}`
+                          : "Harga Kustom"}
+                      </strong>
+                    </div>
+
+                    {/* ACTION BUTTON */}
+                    <button
+                      type="button"
+                      className="btn-manage-product"
+                      onClick={() => openManageProduct(prod)}
+                    >
+                      <span>Kelola Produk</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
+      </motion.div>
 
       {/* REFERENSI WARNA SECTION */}
-      <div className="catalog-colors-section">
+      <motion.div variants={item} className="catalog-colors-section">
         <div className="catalog-colors-header">
           <div>
             <h3>Referensi warna</h3>
@@ -726,7 +751,7 @@ export default function CatalogPage() {
             </div>
           ))}
         </div>
-      </div>
+      </motion.div>
 
       {/* MODAL 1: TAMBAH PRODUK & MATERIAL (2 FIELD TERPISAH) */}
       <AnimatePresence>
@@ -775,19 +800,49 @@ export default function CatalogPage() {
                     <label>
                       Jenis Produk <span className="req">*</span>
                     </label>
-                    <input
-                      type="text"
-                      list="qaos-product-types"
-                      value={newProductType}
-                      onChange={(e) => setNewProductType(e.target.value)}
-                      placeholder="Pilih atau ketik jenis produk (misal: Kaos, Hoodie)"
-                      required
-                    />
-                    <datalist id="qaos-product-types">
-                      {catalog.products.map((p) => (
-                        <option key={p.id} value={p.name} />
-                      ))}
-                    </datalist>
+                    {!isCustomProductType ? (
+                      <select
+                        value={newProductType}
+                        onChange={(e) => {
+                          if (e.target.value === "__NEW__") {
+                            setIsCustomProductType(true);
+                            setNewProductType("");
+                          } else {
+                            setNewProductType(e.target.value);
+                          }
+                        }}
+                        required
+                      >
+                        <option value="">Pilih jenis produk</option>
+                        {catalog.products.map((p) => (
+                          <option key={p.id} value={p.name}>
+                            {p.name}
+                          </option>
+                        ))}
+                        <option value="__NEW__">+ Tambah Jenis Produk Baru...</option>
+                      </select>
+                    ) : (
+                      <div className="cat-inline-add">
+                        <input
+                          type="text"
+                          value={newProductType}
+                          onChange={(e) => setNewProductType(e.target.value)}
+                          placeholder="Ketik jenis produk baru (misal: Hoodie)"
+                          required
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className="btn-cat-inline"
+                          onClick={() => {
+                            setIsCustomProductType(false);
+                            setNewProductType("");
+                          }}
+                        >
+                          Daftar
+                        </button>
+                      </div>
+                    )}
                     <small>
                       Jika jenis produk sudah ada, material baru akan ditambahkan
                       ke produk tersebut.
@@ -799,19 +854,49 @@ export default function CatalogPage() {
                     <label>
                       Material / Bahan <span className="req">*</span>
                     </label>
-                    <input
-                      type="text"
-                      list="qaos-materials-list"
-                      value={newMaterialName}
-                      onChange={(e) => setNewMaterialName(e.target.value)}
-                      placeholder="Misal: Cotton Combed 20s, Fleece, Kanvas"
-                      required
-                    />
-                    <datalist id="qaos-materials-list">
-                      {catalog.materials.map((m) => (
-                        <option key={m.id} value={m.name} />
-                      ))}
-                    </datalist>
+                    {!isCustomMaterialName ? (
+                      <select
+                        value={newMaterialName}
+                        onChange={(e) => {
+                          if (e.target.value === "__NEW__") {
+                            setIsCustomMaterialName(true);
+                            setNewMaterialName("");
+                          } else {
+                            setNewMaterialName(e.target.value);
+                          }
+                        }}
+                        required
+                      >
+                        <option value="">Pilih material / bahan</option>
+                        {catalog.materials.map((m) => (
+                          <option key={m.id} value={m.name}>
+                            {m.name}
+                          </option>
+                        ))}
+                        <option value="__NEW__">+ Tambah Material Baru...</option>
+                      </select>
+                    ) : (
+                      <div className="cat-inline-add">
+                        <input
+                          type="text"
+                          value={newMaterialName}
+                          onChange={(e) => setNewMaterialName(e.target.value)}
+                          placeholder="Ketik material baru (misal: Fleece)"
+                          required
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className="btn-cat-inline"
+                          onClick={() => {
+                            setIsCustomMaterialName(false);
+                            setNewMaterialName("");
+                          }}
+                        >
+                          Daftar
+                        </button>
+                      </div>
+                    )}
                     <small>
                       Tersimpan di tabel master materials untuk dropdown form
                       pesanan.
@@ -988,18 +1073,57 @@ export default function CatalogPage() {
                   </div>
 
                   <div className="cat-inline-add">
-                    <input
-                      type="text"
-                      list="qaos-all-materials"
-                      value={materialInputToAdd}
-                      onChange={(e) => setMaterialInputToAdd(e.target.value)}
-                      placeholder="Tambah material (misal: Cotton Combed 24s)..."
-                    />
-                    <datalist id="qaos-all-materials">
-                      {catalog.materials.map((m) => (
-                        <option key={m.id} value={m.name} />
-                      ))}
-                    </datalist>
+                    {!isCustomManageMaterial ? (
+                      <select
+                        className="cat-field-select-inline"
+                        value={materialInputToAdd}
+                        onChange={(e) => {
+                          if (e.target.value === "__NEW__") {
+                            setIsCustomManageMaterial(true);
+                            setMaterialInputToAdd("");
+                          } else {
+                            setMaterialInputToAdd(e.target.value);
+                          }
+                        }}
+                      >
+                        <option value="">Pilih material untuk ditambahkan...</option>
+                        {catalog.materials
+                          .filter(
+                            (m) =>
+                              !editMaterials.some(
+                                (existing) =>
+                                  existing.toLowerCase() === m.name.toLowerCase()
+                              )
+                          )
+                          .map((m) => (
+                            <option key={m.id} value={m.name}>
+                              {m.name}
+                            </option>
+                          ))}
+                        <option value="__NEW__">+ Ketik Material Baru...</option>
+                      </select>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          value={materialInputToAdd}
+                          onChange={(e) => setMaterialInputToAdd(e.target.value)}
+                          placeholder="Ketik nama material baru..."
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          className="btn-cat-secondary"
+                          style={{ padding: "7px 10px", fontSize: "12px" }}
+                          onClick={() => {
+                            setIsCustomManageMaterial(false);
+                            setMaterialInputToAdd("");
+                          }}
+                        >
+                          Daftar
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="btn-cat-inline"
@@ -1187,7 +1311,7 @@ export default function CatalogPage() {
                 <div className="cat-modal-footer">
                   <button
                     type="button"
-                    className="btn-cat-primary"
+                    className="btn-catalog-primary"
                     onClick={() => setIsColorModalOpen(false)}
                   >
                     Selesai
@@ -1201,9 +1325,12 @@ export default function CatalogPage() {
 
       {/* TOAST FEEDBACK */}
       <ActionFeedbackModal
-        feedback={feedback}
+        isOpen={Boolean(feedback)}
         onClose={() => setFeedback(null)}
+        variant={feedback?.type === "error" ? "danger" : "success"}
+        title={feedback?.title || ""}
+        message={feedback?.message || ""}
       />
-    </div>
+    </PageTransition>
   );
 }

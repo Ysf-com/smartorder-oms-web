@@ -1,6 +1,5 @@
 ﻿const orderService = require('../services/orderService');
 
-// Pemetaan status Database <-> Label UI Indonesia
 const DB_TO_UI_STATUS = {
   DRAFT: "Quotation",
   QUOTATION: "Quotation",

@@ -1,4 +1,3 @@
-
 .order-page {
   width: 100%;
   max-width: 100%;
@@ -116,19 +115,6 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.summary-card span {
-  font-size: 13px;
-  font-weight: 500;
-  color: #64748b;
-}
-
-.summary-card strong {
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1;
-  color: #0f172a;
-}
-
 .summary-card:nth-child(2) {
   animation-delay: -1s;
 }
@@ -155,6 +141,7 @@
   font-size: 25px;
   font-weight: 750;
   letter-spacing: -0.5px;
+  line-height: 1;
 }
 
 /* TABLE CARD */
@@ -167,69 +154,57 @@
   overflow: hidden;
 }
 
-/* TOOLBAR */
+/* TOOLBAR (DISAMAKAN DENGAN GAYA TOMBOL TAB DI HALAMAN LAIN) */
 
 .order-toolbar {
-  min-height: 63px;
-  padding: 0 23px;
+  padding: 14px 18px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 10px;
   border-bottom: 1px solid #E9EDF1;
 }
 
 .order-tabs {
-  height: 63px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
-  flex-shrink: 0;
+  gap: 8px;
 }
 
 .order-tab {
-  height: 100%;
-  display: flex;
+  height: 40px;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  position: relative;
-  border: none;
-  background: transparent;
-  color: #687385;
-  font-size: 12px;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 14px;
+  border-radius: 12px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.order-tab:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
 }
 
 .order-tab.selected {
-  color: #362D80;
-  font-weight: 700;
-}
-
-.order-tab.selected::after {
-  content: "";
-  height: 2px;
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: #362D80;
-}
-
-.order-tab span {
-  padding: 3px 8px;
-  border-radius: 20px;
-  background: #F0F3F7;
-  color: #596678;
-  font-size: 10px;
-}
-
-.order-tab.selected span {
-  background: #EFEDFA;
-  color: #362D80;
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #2d3270;
+  font-weight: 600;
 }
 
 .order-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
@@ -237,19 +212,25 @@
 .order-search,
 .status-select-wrap,
 .filter-button {
-  height: 36px;
-  border: 1px solid #E1E5EB;
-  border-radius: 11px;
+  height: 40px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
   background: #FFFFFF;
   display: flex;
   align-items: center;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.15s ease;
 }
 
 .order-search {
-  width: 208px;
+  width: 230px;
   gap: 9px;
-  padding: 0 11px;
-  color: #8793A2;
+  padding: 0 14px;
+  color: #94a3b8;
+}
+
+.order-search:focus-within {
+  border-color: #37649f;
+  box-shadow: 0 0 0 3px rgba(55, 100, 159, 0.12);
 }
 
 .order-search input {
@@ -257,20 +238,20 @@
   min-width: 0;
   border: 0;
   outline: 0;
-  color: #333B4C;
+  color: #0f172a;
   background: transparent;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .order-search input::placeholder {
-  color: #8D96A4;
+  color: #94a3b8;
 }
 
 .status-select-wrap {
-  width: 127px;
-  padding: 0 10px;
-  gap: 5px;
-  color: #667284;
+  min-width: 155px;
+  padding: 0 12px 0 14px;
+  gap: 6px;
+  color: #475569;
 }
 
 .status-select-wrap select {
@@ -280,22 +261,25 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: #4D5868;
-  font-size: 11px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .filter-button {
-  padding: 0 13px;
-  gap: 8px;
-  color: #4D5868;
-  font-size: 11px;
+  padding: 0 15px;
+  gap: 7px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .filter-button:hover,
-.status-select-wrap:hover,
-.order-search:focus-within {
-  border-color: #B8B2DF;
+.status-select-wrap:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
 }
 
 /* TABLE */
@@ -554,7 +538,7 @@
   .order-toolbar {
     align-items: flex-start;
     flex-direction: column;
-    padding: 0 20px 16px;
+    padding: 14px 18px;
   }
 
   .order-tabs {
@@ -609,137 +593,11 @@
   }
 }
 
-/* ================= RESPONSIVE ORDER LIST ================= */
-@media (max-width: 900px) {
-  .orders-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 14px;
-  }
-
-  .orders-header-actions {
-    width: 100%;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .orders-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-  }
-
-  .orders-search {
-    width: 100%;
-    max-width: none;
-  }
-
-  .orders-filter-group {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .orders-filter-group select {
-    flex: 1;
-    min-width: 140px;
-  }
-}
-
-/* ================= RESPONSIVE ORDER LIST (MOBILE & TABLET) ================= */
-@media (max-width: 900px) {
-  .orders-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-
-  .orders-stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-}
-
 @media (max-width: 640px) {
-  .orders-header h1 {
-    font-size: 20px;
-  }
-
-  .orders-header p {
-    font-size: 12px;
-  }
-
-  .btn-create-order,
-  .btn-add-order {
+  .order-search,
+  .status-select-wrap,
+  .filter-button {
     width: 100%;
-    height: 40px;
-    justify-content: center;
-    font-size: 13px;
-  }
-
-  /* Kartu statistik lebih ringkas agar tidak kegedean di HP */
-  .stat-card {
-    padding: 14px;
-    border-radius: 12px;
-  }
-
-  .stat-card span,
-  .stat-label {
-    font-size: 11px;
-  }
-
-  .stat-card strong,
-  .stat-value {
-    font-size: 20px;
-  }
-
-  /* Tab filter bisa digeser horizontal tanpa memotong layar */
-  .orders-tabs {
-    width: 100%;
-    overflow-x: auto;
-    white-space: nowrap;
-    gap: 16px;
-    padding-bottom: 2px;
-  }
-
-  /* Input cari, dropdown status, dan tombol reset disusun vertikal rapi */
-  .orders-toolbar,
-  .orders-filter-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .orders-search,
-  .search-box,
-  .orders-filter-bar select,
-  .btn-reset-filter {
-    width: 100% !important;
-    max-width: none !important;
     height: 38px;
-  }
-
-  /* Tabel scroll horizontal di dalam card saja, tidak mendorong lebar layar HP */
-  .orders-card,
-  .table-card {
-    overflow: hidden;
-  }
-
-  .orders-table-wrapper,
-  .table-responsive {
-    width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  table {
-    min-width: 720px;
-  }
-
-  .orders-pagination,
-  .pagination-bar {
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    padding: 14px 12px;
   }
 }

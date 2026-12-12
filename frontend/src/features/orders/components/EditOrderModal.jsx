@@ -10,118 +10,39 @@ import { AnimatePresence, motion } from "framer-motion";
 import { orderApi } from "../../../services/orderService";
 import "../../../styles/css/edit-order-modal.css";
 
-const FALLBACK_SLEEVE_TYPES = [
-  "Short Sleeve",
-  "Short Sleeve Anak",
-  "Short Sleeve Oversize",
-  "Short Sleeve Slimfit",
-  "Long Sleeve",
-  "Long Sleeve Anak",
-  "Rib Long Sleeve",
-  "Raglan",
-  "None",
-  "lainnya",
-];
-
-const FALLBACK_COLORS = [
-  "Abu Tua",
-  "Merah Maron",
-  "Putih Bersih",
-  "Hitam Solid",
-  "Mustard",
-  "Navy Tua",
-  "Hijau Army",
-  "Merah Solid",
-  "Abu Misty M71",
-  "Biru Turkish",
-  "Biru Benhur",
-  "Hijau Botol",
-  "Orange",
-  "Pink Baby",
-  "Kuning Kenari",
-  "Coklat Tua",
-  "Biru Baby",
-  "Hijau Tosca",
-  "Cream",
-  "Pink Fanta",
-  "Ungu Lilac",
-  "Teracota",
-  "Dusty Pink",
-  "Hijau Neon",
-  "Ungu Violet",
-  "Khaki",
-  "Sage Green",
-  "Steel Blue",
-  "Salem",
-  "Classic Blue",
-  "Mint",
-  "Caramel",
-  "Pale Yellow",
-  "Forest Green",
-  "Light Gray",
-  "Hijau Fuji",
-  "lainnya",
-];
-
-const FALLBACK_METHODS = [
-  "Sablon DTF",
-  "Sablon UV",
-  "Sablon Polyflex Glow in The Dark",
-  "Sablon Polyflex Bludru",
-  "Sablon Polyflex Metallic",
-  "Bordir Komputer",
-  "lainnya",
-];
-
-const FALLBACK_PRINT_CONFIGS = [
-  { code: "A1", label: "A1 — Depan saja (spesifik dada kiri/kanan)" },
-  {
-    code: "A2",
-    label: "A2 — Depan (dada kiri/kanan) + Belakang (punggung) ukuran A4",
-  },
-  {
-    code: "A3",
-    label: "A3 — Depan (dada kiri/kanan) + Belakang (punggung) ukuran A3",
-  },
-  {
-    code: "A4",
-    label: "A4 — Depan saja (dada tengah ukuran 28x10 cm memanjang)",
-  },
-  { code: "A5", label: "A5 — Depan saja (dada tengah ukuran A4)" },
-  { code: "A6", label: "A6 — Depan saja (dada tengah ukuran A3)" },
-  {
-    code: "A7",
-    label: "A7 — Depan (dada tengah) + Belakang (punggung) ukuran A4",
-  },
-  {
-    code: "A8",
-    label: "A8 — Depan (dada tengah ukuran A4) + Belakang (punggung) ukuran A3",
-  },
-  {
-    code: "A9",
-    label: "A9 — Depan (dada tengah ukuran A3) + Belakang (punggung) ukuran A3",
-  },
-  { code: "1T", label: "1T — 1 Titik, hanya di Topi" },
-  { code: "2T", label: "2T — 2 Titik, hanya di Topi" },
-  { code: "3T", label: "3T — 3 Titik, hanya di Topi" },
-  { code: "1S 10x10", label: "1S 10x10 — 1 Sisi 10x10, hanya di Tote Bag" },
-  { code: "1S 25x20", label: "1S 25x20 — 1 Sisi 25x20, hanya di Tote Bag" },
-  { code: "1S 25x35", label: "1S 25x35 — 1 Sisi 25x35, hanya di Tote Bag" },
-  { code: "2S 10x10", label: "2S 10x10 — 2 Sisi 10x10, hanya di Tote Bag" },
-  { code: "2S 25x20", label: "2S 25x20 — 2 Sisi 25x20, hanya di Tote Bag" },
-  { code: "2S 25x35", label: "2S 25x35 — 2 Sisi 25x35, hanya di Tote Bag" },
-  { code: "A.custom", label: "A.custom — posisi kustom lainnya" },
-];
-
 const formatCurrency = (val) =>
   new Intl.NumberFormat("id-ID").format(Math.max(0, Math.round(val || 0)));
+
+const norm = (val) => String(val || "").trim().toLowerCase();
+
+function extractQuantitiesFromOrder(order) {
+  const result = {};
+  if (Array.isArray(order?.items) && order.items.length > 0) {
+    for (const item of order.items) {
+      const code = String(item.size_code || "").trim();
+      const qty = Number(item.quantity ?? item.total_qty) || 0;
+      if (code && qty > 0) {
+        result[code] = String((Number(result[code]) || 0) + qty);
+      }
+    }
+  }
+  if (Object.keys(result).length === 0 && typeof order?.sizes === "string") {
+    for (const part of order.sizes.split(",")) {
+      const match = part.trim().match(/^([A-Za-z0-9\s]+?)\s*\((\d+)\)$/);
+      if (match && Number(match[2]) > 0) {
+        result[match[1].trim()] = String(Number(match[2]));
+      }
+    }
+  }
+  return result;
+}
 
 export default function EditOrderModal(props) {
   const { isOpen, order } = props;
 
   return (
     <EditOrderModalForm
-      key={`${isOpen}:${JSON.stringify(order)}`}
+      key={`${isOpen}:${order?.id || ""}:${order?.items?.length || 0}`}
       {...props}
     />
   );
@@ -133,27 +54,49 @@ function EditOrderModalForm({
   order,
   onSaveOrder,
 }) {
+  const primaryItem = Array.isArray(order?.items) ? order.items[0] || {} : {};
+
   const [customer, setCustomer] = useState(order?.customer || "");
   const [contact, setContact] = useState(order?.contact || "");
   const [phone, setPhone] = useState(order?.phone || "");
   const [address, setAddress] = useState(order?.address || "");
 
-  const [color, setColor] = useState(order?.color || "Navy Tua");
-  const [sleeve, setSleeve] = useState(
-    order?.sleeve || order?.sleeveType || "Short Sleeve"
+  const [productId, setProductId] = useState(
+    primaryItem.product_id ? String(primaryItem.product_id) : ""
   );
-  const [method, setMethod] = useState(order?.method || "Sablon DTF");
-  const [sizes, setSizes] = useState(order?.sizes || "");
+  const [materialId, setMaterialId] = useState(
+    primaryItem.material_id ? String(primaryItem.material_id) : ""
+  );
+  const [colorId, setColorId] = useState(
+    primaryItem.color_id ? String(primaryItem.color_id) : ""
+  );
+  const [sleeveTypeId, setSleeveTypeId] = useState(
+    primaryItem.sleeve_type_id
+      ? String(primaryItem.sleeve_type_id)
+      : norm(order?.sleeveType || primaryItem.sleeve_type) === "none"
+      ? "none"
+      : ""
+  );
+  const [method, setMethod] = useState(
+    order?.method || primaryItem.custom_method || ""
+  );
+  const [printConfigId, setPrintConfigId] = useState(
+    primaryItem.print_config_id ? String(primaryItem.print_config_id) : ""
+  );
   const [printPosition, setPrintPosition] = useState(
-    order?.printPosition || "A1"
+    order?.printPosition || primaryItem.print_code || "A1"
   );
   const [customPositionDetail, setCustomPositionDetail] = useState(
-    order?.printPosition === "A.custom" &&
+    (order?.printPosition === "A.custom" || primaryItem.print_code === "A.custom") &&
       order?.customPosition &&
       order?.customPosition !== "posisi kustom lainnya"
       ? order.customPosition
       : ""
   );
+  const [quantities, setQuantities] = useState(() =>
+    extractQuantitiesFromOrder(order)
+  );
+
   const [deadline, setDeadline] = useState(order?.deadline || "");
   const [notes, setNotes] = useState(order?.notes || "");
 
@@ -163,84 +106,334 @@ function EditOrderModalForm({
   });
   const [discountNote, setDiscountNote] = useState(order?.discountNote || "");
   const [showPositionGuide, setShowPositionGuide] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [catalog, setCatalog] = useState(null);
 
-  const [catalogData, setCatalogData] = useState({
-    colors: FALLBACK_COLORS,
-    sleeveTypes: FALLBACK_SLEEVE_TYPES,
-    customizationTypes: FALLBACK_METHODS,
-    printConfigs: [],
-  });
-
-  // Ambil Master Data Katalog langsung dari database PostgreSQL
+  // Ambil Master Data Katalog & pastikan semua dropdown langsung terisi data lama
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !order) return;
     let isMounted = true;
 
     orderApi
       .getCatalog()
       .then((data) => {
-        if (!isMounted) return;
-        const dbColorNames = Array.isArray(data.colors)
-          ? data.colors.map((c) => c.name).filter(Boolean)
-          : [];
+        if (!isMounted || !data) return;
+        setCatalog(data);
 
-        setCatalogData({
-          colors: dbColorNames.length ? dbColorNames : FALLBACK_COLORS,
-          sleeveTypes: data.sleeveTypes?.length
-            ? data.sleeveTypes
-            : FALLBACK_SLEEVE_TYPES,
-          customizationTypes: data.customizationTypes?.length
-            ? data.customizationTypes
-            : FALLBACK_METHODS,
-          printConfigs: Array.isArray(data.printConfigs) ? data.printConfigs : [],
-        });
+        const item0 = Array.isArray(order.items) ? order.items[0] || {} : {};
+
+        // 1. Jenis Produk
+        let resolvedProdId = item0.product_id ? String(item0.product_id) : "";
+        if (!resolvedProdId && Array.isArray(data.products)) {
+          const pNameLower = norm(order.productName);
+          const pCodeLower = norm(item0.product_code);
+          const sortedProds = [...data.products].sort(
+            (a, b) => b.name.length - a.name.length
+          );
+          const matchedProd =
+            sortedProds.find((p) => norm(p.code) === pCodeLower) ||
+            sortedProds.find((p) => pNameLower.includes(norm(p.name)));
+          if (matchedProd) resolvedProdId = String(matchedProd.id);
+        }
+        if (resolvedProdId) setProductId(resolvedProdId);
+
+        // 2. Bahan / Material
+        let resolvedMatId = item0.material_id ? String(item0.material_id) : "";
+        if (!resolvedMatId && resolvedProdId && Array.isArray(data.materials)) {
+          const matText = norm(item0.material || order.material || order.productName);
+          const prodMats = data.materials.filter(
+            (m) => String(m.product_id) === resolvedProdId
+          );
+          const matchedMat =
+            prodMats.find((m) => norm(m.name) === norm(item0.material || order.material)) ||
+            prodMats.find((m) => matText.includes(norm(m.name))) ||
+            (prodMats.length === 1 ? prodMats[0] : null);
+          if (matchedMat) resolvedMatId = String(matchedMat.id);
+        }
+        if (resolvedMatId) setMaterialId(resolvedMatId);
+
+        // 3. Warna Katalog
+        let resolvedColId = item0.color_id ? String(item0.color_id) : "";
+        if (!resolvedColId && order.color && Array.isArray(data.colors)) {
+          const rawColor = norm(order.color);
+          const matchedCol =
+            data.colors.find((c) => norm(c.name) === rawColor) ||
+            data.colors.find((c) => rawColor.includes(norm(c.name)));
+          if (matchedCol) resolvedColId = String(matchedCol.id);
+        }
+        if (resolvedColId) setColorId(resolvedColId);
+
+        // 4. Tipe Lengan
+        let resolvedSleeveId = item0.sleeve_type_id
+          ? String(item0.sleeve_type_id)
+          : "";
+        const rawSleeve = norm(order.sleeveType || item0.sleeve_type);
+        if (!resolvedSleeveId && rawSleeve && Array.isArray(data.sleeveCatalog)) {
+          if (rawSleeve === "none" || rawSleeve === "-") {
+            resolvedSleeveId = "none";
+          } else {
+            const matchedSlv = data.sleeveCatalog.find(
+              (s) => norm(s.name) === rawSleeve
+            );
+            if (matchedSlv) resolvedSleeveId = String(matchedSlv.id);
+          }
+        }
+        if (resolvedSleeveId) setSleeveTypeId(resolvedSleeveId);
+
+        // 5. Metode & Posisi Print Config
+        const rawPos = norm(order.printPosition || item0.print_code);
+        const prodCode = data.products?.find(
+          (p) => String(p.id) === resolvedProdId
+        )?.code;
+        if (Array.isArray(data.printConfigs)) {
+          const matchedCfg =
+            data.printConfigs.find(
+              (cfg) => String(cfg.id) === String(item0.print_config_id)
+            ) ||
+            data.printConfigs.find(
+              (cfg) =>
+                (!prodCode || cfg.product_code === prodCode) &&
+                norm(cfg.code) === rawPos
+            );
+
+          if (matchedCfg) {
+            setPrintConfigId(String(matchedCfg.id));
+            setPrintPosition(matchedCfg.code);
+            if (matchedCfg.custom_method) {
+              setMethod((prev) => prev || matchedCfg.custom_method);
+            }
+          }
+        }
       })
-      .catch(() => {
-        // Gunakan fallback jika gagal memuat katalog
-      });
+      .catch(() => {});
 
     return () => {
       isMounted = false;
     };
-  }, [isOpen]);
+  }, [isOpen, order]);
 
-  // Filter kode posisi sablon sesuai kategori produk (Kaos, Polo, Jersey, Topi, Tote Bag)
+  const selectedProduct = useMemo(
+    () => catalog?.products?.find((row) => String(row.id) === String(productId)),
+    [catalog, productId]
+  );
+
+  const availableMaterials = useMemo(
+    () =>
+      (catalog?.materials || []).filter(
+        (row) => String(row.product_id) === String(productId)
+      ),
+    [catalog, productId]
+  );
+
+  const selectedMaterial = useMemo(
+    () => availableMaterials.find((row) => String(row.id) === String(materialId)),
+    [availableMaterials, materialId]
+  );
+
+  const availableColors = useMemo(() => {
+    const ids = new Set(
+      (catalog?.productColors || [])
+        .filter((row) => String(row.product_id) === String(productId))
+        .map((row) => row.color_id)
+    );
+    const filtered = (catalog?.colors || []).filter((row) => ids.has(row.id));
+    // Jika colorId lama ada di master colors tapi tidak di productColors, tetap tampilkan agar tidak kosong
+    if (
+      colorId &&
+      !filtered.some((c) => String(c.id) === String(colorId)) &&
+      catalog?.colors
+    ) {
+      const extra = catalog.colors.find((c) => String(c.id) === String(colorId));
+      if (extra) return [extra, ...filtered];
+    }
+    return filtered;
+  }, [catalog, productId, colorId]);
+
+  const selectedColor = useMemo(
+    () => availableColors.find((row) => String(row.id) === String(colorId)),
+    [availableColors, colorId]
+  );
+
+  const availableSleeves = useMemo(() => {
+    const productCode = selectedProduct?.code;
+    const clothing = ["KAOS", "POLO", "JERSEY"].includes(productCode);
+    const activeSleeveIds = new Set(
+      (catalog?.availableSizes || [])
+        .filter(
+          (row) =>
+            String(row.product_id) === String(productId) &&
+            String(row.material_id) === String(materialId)
+        )
+        .map((row) => String(row.sleeve_type_id || "none"))
+    );
+
+    return (catalog?.sleeveCatalog || [])
+      .filter((row) => {
+        if (!clothing) return ["None", "lainnya"].includes(row.name);
+        if (["POLO", "JERSEY"].includes(productCode) && row.name.includes("Anak")) {
+          return false;
+        }
+        return !["None", "NA"].includes(row.name);
+      })
+      .map((row) => {
+        const idVal = row.name === "None" ? "none" : String(row.id);
+        return {
+          id: idVal,
+          name: row.name,
+          unavailable: activeSleeveIds.size > 0 && !activeSleeveIds.has(idVal),
+        };
+      });
+  }, [catalog, selectedProduct, productId, materialId]);
+
+  const selectedSleeve = useMemo(
+    () => availableSleeves.find((row) => String(row.id) === String(sleeveTypeId)),
+    [availableSleeves, sleeveTypeId]
+  );
+
+  const availableMethods = useMemo(() => {
+    const productCode = selectedProduct?.code;
+    if (!productCode || !catalog?.printConfigs) return [];
+    const list = [
+      ...new Set(
+        catalog.printConfigs
+          .filter((row) => row.product_code === productCode)
+          .map((row) => row.custom_method)
+      ),
+    ];
+    if (method && !list.includes(method)) {
+      list.unshift(method);
+    }
+    return list;
+  }, [catalog, selectedProduct, method]);
+
   const availablePrintConfigs = useMemo(() => {
-    if (!catalogData.printConfigs.length) return FALLBACK_PRINT_CONFIGS;
+    const productCode = selectedProduct?.code;
+    if (!productCode || !catalog?.printConfigs) return [];
+    return catalog.printConfigs.filter(
+      (row) =>
+        row.product_code === productCode &&
+        (!method || row.custom_method === method)
+    );
+  }, [catalog, selectedProduct, method]);
 
-    const prodName = (order?.productName || "").toLowerCase();
-    const matched = catalogData.printConfigs.filter((cfg) => {
-      const pName = (cfg.product_name || "").toLowerCase();
-      if (prodName.includes("polo")) return pName === "kaos polo";
-      if (prodName.includes("jersey")) return pName === "jersey";
-      if (prodName.includes("topi")) return pName === "topi";
-      if (prodName.includes("zipper")) return pName === "tote bag zipper";
-      if (prodName.includes("velcro") || prodName.includes("tote"))
-        return pName.includes("tote bag");
-      return pName === "kaos";
-    });
+  const availableSizes = useMemo(() => {
+    const unique = new Map();
 
-    const sourceList = matched.length ? matched : catalogData.printConfigs;
-    const uniqueMap = new Map();
+    if (productId && materialId && catalog?.availableSizes) {
+      for (const row of catalog.availableSizes) {
+        const matchesProdMat =
+          String(row.product_id) === String(productId) &&
+          String(row.material_id) === String(materialId);
+        const matchesSleeve =
+          !sleeveTypeId ||
+          String(row.sleeve_type_id || "none") === String(sleeveTypeId);
 
-    for (const cfg of sourceList) {
-      if (!uniqueMap.has(cfg.code)) {
-        uniqueMap.set(cfg.code, {
-          code: cfg.code,
-          label: cfg.name || `${cfg.code} — ${cfg.print_details}`,
-          details: cfg.print_details,
+        if (matchesProdMat && matchesSleeve) {
+          unique.set(row.size_code, row);
+        }
+      }
+    }
+
+    for (const existingCode of Object.keys(quantities)) {
+      if (!unique.has(existingCode)) {
+        const fallbackSize = (catalog?.sizes || []).find(
+          (s) => s.code === existingCode
+        );
+        unique.set(existingCode, {
+          size_id: fallbackSize?.id || existingCode,
+          size_code: existingCode,
+          sort_order: fallbackSize?.sort_order ?? 999,
         });
       }
     }
 
-    return Array.from(uniqueMap.values());
-  }, [catalogData.printConfigs, order?.productName]);
+    return [...unique.values()].sort(
+      (a, b) =>
+        (a.sort_order ?? 999) - (b.sort_order ?? 999) ||
+        a.size_code.localeCompare(b.size_code)
+    );
+  }, [catalog, productId, materialId, sleeveTypeId, quantities]);
+
+  const handleProductChange = (nextProductId) => {
+    setProductId(nextProductId);
+    const mats = (catalog?.materials || []).filter(
+      (row) => String(row.product_id) === String(nextProductId)
+    );
+    setMaterialId(mats.length === 1 ? String(mats[0].id) : "");
+    setColorId("");
+    setSleeveTypeId("");
+    setMethod("");
+    setPrintConfigId("");
+    setPrintPosition("");
+  };
+
+  const handleMaterialChange = (nextMaterialId) => {
+    setMaterialId(nextMaterialId);
+    if (catalog?.availableSizes && productId && nextMaterialId && sleeveTypeId) {
+      const validSleeves = new Set(
+        catalog.availableSizes
+          .filter(
+            (row) =>
+              String(row.product_id) === String(productId) &&
+              String(row.material_id) === String(nextMaterialId)
+          )
+          .map((row) => String(row.sleeve_type_id || "none"))
+      );
+      if (validSleeves.size > 0 && !validSleeves.has(String(sleeveTypeId))) {
+        setSleeveTypeId("");
+      }
+    }
+  };
+
+  const handlePrintConfigChange = (nextConfigId) => {
+    setPrintConfigId(nextConfigId);
+    const cfg = (catalog?.printConfigs || []).find(
+      (row) => String(row.id) === String(nextConfigId)
+    );
+    setPrintPosition(cfg?.code || "");
+  };
 
   const pricing = useMemo(() => {
-    const qty = Number(order?.quantity) || 1;
+    const totalQty = Object.values(quantities).reduce(
+      (sum, q) => sum + (Number(q) || 0),
+      0
+    );
+
+    const minGrosir = Number(selectedProduct?.min_grosir_qty || Infinity);
+    const tier = totalQty >= minGrosir ? "GROSIR" : "SATUAN";
+
+    let calculatedSubtotal = 0;
+    let hasRulePrice = false;
+
+    if (catalog?.priceRules && productId && materialId && totalQty > 0) {
+      for (const [szCode, rawQty] of Object.entries(quantities)) {
+        const q = Number(rawQty) || 0;
+        if (q <= 0) continue;
+
+        const sizeRow = availableSizes.find((s) => s.size_code === szCode);
+        const rule = catalog.priceRules.find(
+          (r) =>
+            String(r.product_id) === String(productId) &&
+            String(r.material_id) === String(materialId) &&
+            String(r.sleeve_type_id || "none") === String(sleeveTypeId || "none") &&
+            String(r.size_id) === String(sizeRow?.size_id) &&
+            String(r.print_config_id ?? "") === String(printConfigId ?? "") &&
+            r.price_tier === tier
+        );
+
+        if (rule) {
+          hasRulePrice = true;
+          calculatedSubtotal += Number(rule.selling_price) * q;
+        }
+      }
+    }
+
     const baseSubtotal =
-      Number(order?.subtotal) ||
-      (Number(order?.total) || 0) + (Number(order?.discount) || 0);
+      hasRulePrice && calculatedSubtotal > 0
+        ? calculatedSubtotal
+        : Number(order?.subtotal) ||
+          (Number(order?.total) || 0) + (Number(order?.discount) || 0);
+
     const numericDiscount = Number(discountInput) || 0;
     const validDiscount = Math.min(Math.max(0, numericDiscount), baseSubtotal);
     const newTotal = Math.max(0, baseSubtotal - validDiscount);
@@ -251,14 +444,26 @@ function EditOrderModalForm({
     const remaining = Math.max(0, newTotal - dpPaid);
 
     return {
-      qty,
+      qty: totalQty,
+      tier,
       subtotal: baseSubtotal,
       discount: validDiscount,
       newTotal,
       dpPaid,
       remaining,
     };
-  }, [order, discountInput]);
+  }, [
+    quantities,
+    selectedProduct,
+    catalog,
+    productId,
+    materialId,
+    sleeveTypeId,
+    printConfigId,
+    availableSizes,
+    order,
+    discountInput,
+  ]);
 
   const handleDiscountChange = (e) => {
     const rawDigits = e.target.value.replace(/\D/g, "");
@@ -276,11 +481,37 @@ function EditOrderModalForm({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setFormError("");
 
-    const selectedConfig = availablePrintConfigs.find(
-      (cfg) => cfg.code === printPosition
+    if (!productId || !materialId) {
+      setFormError("Jenis produk dan bahan/varian wajib dipilih.");
+      return;
+    }
+
+    if (pricing.qty < 1) {
+      setFormError("Isi kuantitas minimal 1 pcs pada salah satu ukuran.");
+      return;
+    }
+
+    const formattedSizes = Object.entries(quantities)
+      .filter(([, q]) => Number(q) > 0)
+      .map(([sz, q]) => `${sz} (${Number(q)})`)
+      .join(", ");
+
+    const selectedCfg = availablePrintConfigs.find(
+      (cfg) => String(cfg.id) === String(printConfigId)
     );
-    const isCustomPos = printPosition === "A.custom";
+    const resolvedPrintCode = selectedCfg?.code || printPosition || "A1";
+    const isCustomPos = resolvedPrintCode === "A.custom";
+
+    const displayProductName = selectedProduct
+      ? `${selectedProduct.name}${selectedMaterial ? ` ${selectedMaterial.name}` : ""}`
+      : order?.productName || "-";
+    const displayMaterialName = selectedMaterial?.name || order?.material || "-";
+    const displayColorName = selectedColor?.name || order?.color || "Standar";
+    const displaySleeveName =
+      selectedSleeve?.name ||
+      (sleeveTypeId === "none" ? "None" : order?.sleeveType || "Short Sleeve");
 
     const updatedOrder = {
       ...order,
@@ -288,15 +519,24 @@ function EditOrderModalForm({
       contact: contact.trim(),
       phone: phone.trim(),
       address: address.trim(),
-      color: color.trim(),
-      sleeve: sleeve.trim(),
-      sleeveType: sleeve.trim(),
+      product_id: Number(productId),
+      material_id: Number(materialId),
+      color_id: colorId ? Number(colorId) : null,
+      sleeve_type_id: sleeveTypeId || "none",
+      print_config_id: printConfigId ? Number(printConfigId) : null,
+      quantities,
+      productName: displayProductName,
+      material: displayMaterialName,
+      color: displayColorName,
+      sleeve: displaySleeveName,
+      sleeveType: displaySleeveName,
       method: method.trim(),
-      sizes: sizes.trim(),
-      printPosition,
+      sizes: formattedSizes,
+      quantity: pricing.qty,
+      printPosition: resolvedPrintCode,
       customPosition: isCustomPos
         ? customPositionDetail.trim() || "posisi kustom lainnya"
-        : selectedConfig?.details || selectedConfig?.label || printPosition,
+        : selectedCfg?.print_details || resolvedPrintCode,
       deadline: deadline.trim(),
       notes: notes.trim(),
       subtotal: pricing.subtotal,
@@ -308,6 +548,14 @@ function EditOrderModalForm({
 
     onSaveOrder?.(updatedOrder);
   };
+
+  const bannerTitle = selectedProduct
+    ? `${selectedProduct.name}${selectedMaterial ? ` ${selectedMaterial.name}` : ""}`
+    : order?.productName || "Produk Pesanan";
+  const bannerColor = selectedColor?.name || order?.color || "-";
+  const bannerSleeve =
+    selectedSleeve?.name ||
+    (sleeveTypeId === "none" ? "None" : order?.sleeveType || "-");
 
   return (
     <AnimatePresence>
@@ -337,8 +585,9 @@ function EditOrderModalForm({
                 <div>
                   <h2>Edit Detail Pesanan</h2>
                   <p>
-                    Perbarui informasi pelanggan, rincian item, dan penyesuaian
-                    diskon pesanan <span>{order.id}</span>
+                    Perbarui informasi pelanggan, rincian produk, kuantitas per
+                    ukuran, dan penyesuaian diskon pesanan{" "}
+                    <span>{order.id}</span>
                   </p>
                 </div>
               </div>
@@ -419,152 +668,230 @@ function EditOrderModalForm({
                       <Package size={18} />
                     </div>
                     <div>
-                      <strong>{order.productName || "Kaos Cotton Combed 30s"}</strong>
+                      <strong>{bannerTitle}</strong>
                       <p>
-                        {method || "Sablon DTF"} • {color || "Navy Tua"} •{" "}
-                        {sleeve || "Short Sleeve"}
+                        {method || "Sablon DTF"} • {bannerColor} •{" "}
+                        {bannerSleeve}
                       </p>
                       <span>
-                        {order.productName || "Produk"} • {color || "-"} •{" "}
-                        {pricing.qty} pcs
+                        Harga {pricing.tier.toLowerCase()} • {pricing.qty} pcs
                       </span>
                     </div>
                   </div>
                   <span className="edit-qty-pill">{pricing.qty} pcs</span>
                 </div>
 
-                {/* BARIS 1: Warna | Tipe Sleeve | Metode */}
-                <div className="edit-grid-3" style={{ marginTop: "14px" }}>
+                {/* BARIS 1: Jenis Produk | Bahan / Varian */}
+                <div className="edit-grid-2" style={{ marginTop: "14px" }}>
                   <div className="edit-field">
-                    <label>Warna (Master Color)</label>
-                    <input
-                      type="text"
-                      list="qaos-master-colors"
-                      value={color}
-                      onChange={(e) => setColor(e.target.value)}
-                      placeholder="Pilih / ketik warna..."
-                    />
-                    <datalist id="qaos-master-colors">
-                      {catalogData.colors.map((c) => (
-                        <option key={c} value={c} />
-                      ))}
-                    </datalist>
-                  </div>
-
-                  <div className="edit-field">
-                    <label>Tipe Sleeve (sleeve_type)</label>
+                    <label>Jenis Produk *</label>
                     <select
-                      value={sleeve}
-                      onChange={(e) => setSleeve(e.target.value)}
+                      value={productId}
+                      onChange={(e) => handleProductChange(e.target.value)}
+                      required
                     >
-                      {!catalogData.sleeveTypes.includes(sleeve) && sleeve && (
-                        <option value={sleeve}>{sleeve}</option>
-                      )}
-                      {catalogData.sleeveTypes.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
+                      <option value="">Pilih jenis produk</option>
+                      {(catalog?.products || []).map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="edit-field">
-                    <label>Metode (customization_type)</label>
+                    <label>Bahan / Varian Material *</label>
                     <select
-                      value={method}
-                      onChange={(e) => setMethod(e.target.value)}
+                      value={materialId}
+                      onChange={(e) => handleMaterialChange(e.target.value)}
+                      disabled={!productId}
+                      required
                     >
-                      {!catalogData.customizationTypes.includes(method) &&
-                        method && <option value={method}>{method}</option>}
-                      {catalogData.customizationTypes.map((ct) => (
-                        <option key={ct} value={ct}>
-                          {ct}
+                      <option value="">Pilih bahan / varian</option>
+                      {availableMaterials.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
-                {/* BARIS 2: Ukuran | Posisi Sablon / Custom */}
-                <div className="edit-grid-sablon" style={{ marginTop: "12px" }}>
+                {/* BARIS 2: Warna Katalog | Tipe Lengan | Metode Cetak */}
+                <div className="edit-grid-3" style={{ marginTop: "12px" }}>
                   <div className="edit-field">
-                    <label>Ukuran</label>
-                    <input
-                      type="text"
-                      value={sizes}
-                      onChange={(e) => setSizes(e.target.value)}
-                      placeholder="M (10), L (15), XL (5)"
-                    />
+                    <label>Warna Katalog</label>
+                    <select
+                      value={colorId}
+                      onChange={(e) => setColorId(e.target.value)}
+                      disabled={!productId}
+                    >
+                      <option value="">
+                        {availableColors.length
+                          ? "Pilih warna"
+                          : "Tidak tersedia"}
+                      </option>
+                      {availableColors.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.catalog_number
+                            ? `${String(row.catalog_number).padStart(2, "0")} · `
+                            : ""}
+                          {row.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="edit-field">
-                    <div className="edit-label-row">
-                      <label>Posisi Sablon / Print Config (Katalog QA&apos;OS)</label>
-                      <button
-                        type="button"
-                        className="edit-guide-btn"
-                        onClick={() => setShowPositionGuide((prev) => !prev)}
-                      >
-                        <HelpCircle size={12} />
-                        <span>Panduan Kode Posisi</span>
-                      </button>
-                    </div>
-
-                    <div className="edit-sablon-select-box">
-                      <span className="edit-sablon-code">{printPosition}</span>
-                      <select
-                        value={printPosition}
-                        onChange={(e) => setPrintPosition(e.target.value)}
-                      >
-                        {!availablePrintConfigs.some(
-                          (item) => item.code === printPosition
-                        ) &&
-                          printPosition && (
-                            <option value={printPosition}>
-                              {printPosition}
-                            </option>
-                          )}
-                        {availablePrintConfigs.map((item) => (
-                          <option key={item.code} value={item.code}>
-                            {item.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {printPosition === "A.custom" && (
-                      <div style={{ marginTop: "8px" }}>
-                        <input
-                          type="text"
-                          value={customPositionDetail}
-                          onChange={(e) =>
-                            setCustomPositionDetail(e.target.value)
-                          }
-                          placeholder="Tulis detail titik cetak kustom (misal: Lengan kiri 8x8 cm + Tengkuk)"
-                          required
-                        />
-                      </div>
-                    )}
-
-                    <div className="edit-sablon-helper">
-                      <span>
-                        Master Data Katalog PT QA&apos;OS Kreasi Indonesia
-                      </span>
-                      <strong>Standar Presisi QA&apos;OS</strong>
-                    </div>
-
-                    {showPositionGuide && (
-                      <div className="edit-guide-popover">
-                        <strong>Panduan Master Print Config QA&apos;OS:</strong>
-                        <p>
-                          A1–A3: Dada Kiri/Kanan (+ Punggung A4/A3) • A4–A6:
-                          Dada Tengah (28x10, A4, A3) • A7–A9: Dada Tengah +
-                          Punggung (A4/A3) • 1T–3T: Khusus Topi • 1S–2S: Khusus
-                          Tote Bag • A.custom: Posisi kustom lainnya.
-                        </p>
-                      </div>
-                    )}
+                    <label>Tipe Lengan / Potongan</label>
+                    <select
+                      value={sleeveTypeId}
+                      onChange={(e) => setSleeveTypeId(e.target.value)}
+                      disabled={!materialId}
+                    >
+                      <option value="">Pilih tipe lengan</option>
+                      {availableSleeves.map((row) => (
+                        <option
+                          key={row.id}
+                          value={row.id}
+                          disabled={row.unavailable}
+                        >
+                          {row.unavailable
+                            ? `${row.name} (ukuran tidak tersedia)`
+                            : row.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+
+                  <div className="edit-field">
+                    <label>Metode Cetak / Bordir</label>
+                    <select
+                      value={method}
+                      onChange={(e) => {
+                        setMethod(e.target.value);
+                        setPrintConfigId("");
+                        setPrintPosition("");
+                      }}
+                      disabled={!productId}
+                    >
+                      <option value="">Pilih metode</option>
+                      {availableMethods.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* BARIS 3: Posisi Cetak / Bordir */}
+                <div className="edit-field" style={{ marginTop: "12px" }}>
+                  <div className="edit-label-row">
+                    <label>Posisi Sablon / Print Config (Katalog QA&apos;OS)</label>
+                    <button
+                      type="button"
+                      className="edit-guide-btn"
+                      onClick={() => setShowPositionGuide((prev) => !prev)}
+                    >
+                      <HelpCircle size={12} />
+                      <span>Panduan Kode Posisi</span>
+                    </button>
+                  </div>
+
+                  <div className="edit-sablon-select-box">
+                    <span className="edit-sablon-code">
+                      {printPosition || "-"}
+                    </span>
+                    <select
+                      value={printConfigId}
+                      onChange={(e) => handlePrintConfigChange(e.target.value)}
+                      disabled={!productId || !method}
+                    >
+                      <option value="">Pilih kode dan detail posisi</option>
+                      {availablePrintConfigs.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.code} · {row.print_details}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {printPosition === "A.custom" && (
+                    <div style={{ marginTop: "8px" }}>
+                      <input
+                        type="text"
+                        value={customPositionDetail}
+                        onChange={(e) =>
+                          setCustomPositionDetail(e.target.value)
+                        }
+                        placeholder="Tulis detail titik cetak kustom (misal: Lengan kiri 8x8 cm + Tengkuk)"
+                        required
+                      />
+                    </div>
+                  )}
+
+                  {showPositionGuide && (
+                    <div className="edit-guide-popover">
+                      <strong>Panduan Master Print Config QA&apos;OS:</strong>
+                      <p>
+                        A1–A3: Dada Kiri/Kanan (+ Punggung A4/A3) • A4–A6: Dada
+                        Tengah (28x10, A4, A3) • A7–A9: Dada Tengah + Punggung
+                        (A4/A3) • 1T–3T: Khusus Topi • 1S–2S: Khusus Tote Bag •
+                        A.custom: Posisi kustom lainnya.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* BARIS 4: KUANTITAS PER UKURAN */}
+                <div className="edit-size-area" style={{ marginTop: "14px" }}>
+                  <div className="edit-size-header">
+                    <div>
+                      <strong>Kuantitas per ukuran *</strong>
+                      <small>
+                        Harga satuan otomatis menyesuaikan harga katalog (
+                        {pricing.tier === "GROSIR"
+                          ? "Harga Grosir"
+                          : "Harga Satuan"}
+                        ).
+                      </small>
+                    </div>
+                    <span className="edit-size-total-badge">
+                      Total: {pricing.qty} pcs
+                    </span>
+                  </div>
+
+                  {availableSizes.length > 0 ? (
+                    <div className="edit-size-grid">
+                      {availableSizes.map((sz) => (
+                        <label
+                          key={sz.size_id}
+                          className="edit-size-box"
+                        >
+                          <span>{sz.size_code}</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={quantities[sz.size_code] || ""}
+                            onChange={(e) =>
+                              setQuantities((prev) => ({
+                                ...prev,
+                                [sz.size_code]: e.target.value,
+                              }))
+                            }
+                            placeholder="0"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="edit-empty-sizes">
+                      Pilih jenis produk, bahan, dan tipe lengan untuk memuat
+                      daftar ukuran katalog.
+                    </div>
+                  )}
                 </div>
 
                 {/* DEADLINE */}
@@ -661,7 +988,9 @@ function EditOrderModalForm({
 
                 {/* BOX KALKULASI DINAMIS TAGIHAN */}
                 <div className="edit-calc-box">
-                  <span className="edit-calc-header">KALKULASI DINAMIS TAGIHAN</span>
+                  <span className="edit-calc-header">
+                    KALKULASI DINAMIS TAGIHAN
+                  </span>
 
                   <div className="edit-calc-row main">
                     <span>Total Tagihan Baru</span>
@@ -683,6 +1012,22 @@ function EditOrderModalForm({
                   </div>
                 </div>
               </div>
+
+              {formError && (
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: "10px",
+                    background: "#fef2f2",
+                    border: "1px solid #fecaca",
+                    color: "#b91c1c",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                  }}
+                >
+                  {formError}
+                </div>
+              )}
 
               {/* FOOTER BUTTONS */}
               <div className="edit-modal-footer">
