@@ -3,13 +3,7 @@
   "builds": [
     {
       "src": "src/server.js",
-      "use": "@vercel/node",
-      "config": {
-        "includeFiles": [
-          "node_modules/pdfkit/standard-fonts/**",
-          "node_modules/pdfkit/js/data/**"
-        ]
-      }
+      "use": "@vercel/node"
     }
   ],
   "routes": [

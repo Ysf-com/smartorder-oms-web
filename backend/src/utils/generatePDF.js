@@ -1,27 +1,4 @@
 const PDFDocument = require("pdfkit");
-const path = require("path");
-
-function loadStdFont(name) {
-  try {
-    return require(`pdfkit/standard-fonts/${name}`);
-  } catch {
-    return require(path.join(
-      path.dirname(require.resolve("pdfkit")),
-      "standard-fonts",
-      `${name}.cjs`
-    ));
-  }
-}
-
-if (typeof PDFDocument.registerStdFonts === "function") {
-  PDFDocument.registerStdFonts({
-    Helvetica: loadStdFont("Helvetica"),
-    "Helvetica-Bold": loadStdFont("Helvetica-Bold"),
-    "Helvetica-Oblique": loadStdFont("Helvetica-Oblique"),
-    "Helvetica-BoldOblique": loadStdFont("Helvetica-BoldOblique"),
-  });
-}
-
 const { renderQuotation } = require("./pdf/quotationTemplate");
 const { renderInvoiceDp } = require("./pdf/invoiceDpTemplate");
 const { renderInvoicePelunasan } = require("./pdf/invoicePelunasanTemplate");
