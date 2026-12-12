@@ -151,9 +151,12 @@ function mapExtractedOrder(data, catalog) {
     if (method) entry.custom_method = method;
 
     const configsForMethod = productConfigs.filter((row) => !entry.custom_method || row.custom_method === entry.custom_method);
-    const requestedCode = productCode === "JERSEY" ? "FULL_PRINT" : String(source.customization_code || "").trim();
+    const requestedCode = productCode === "JERSEY" ? "FP" : String(source.customization_code || "").trim();
     const config = configsForMethod.find((row) => normalizeLabel(row.code).replace(/[^a-z0-9]/g, "")
-      === normalizeLabel(requestedCode).replace(/[^a-z0-9]/g, ""));
+      === normalizeLabel(requestedCode).replace(/[^a-z0-9]/g, ""))
+      || (productCode === "JERSEY"
+        ? configsForMethod.find((row) => normalizeLabel(row.code).replace(/[^a-z0-9]/g, "") === "fullprint")
+        : null);
     if (config) {
       if (!entry.custom_method && config.custom_method) entry.custom_method = config.custom_method;
       entry.print_config_id = String(config.id);
