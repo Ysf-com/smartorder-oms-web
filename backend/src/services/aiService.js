@@ -1,5 +1,6 @@
 const DEFAULT_AI_ENGINE_BASE_URL = "https://qaos-oms-ai-engine.onrender.com";
 const AI_ENGINE_TIMEOUT_MS = Number(process.env.AI_ENGINE_TIMEOUT_MS) || 90000;
+const AI_SERVICE_API_KEY = process.env.AI_SERVICE_API_KEY;
 
 async function extractOrderText(rawChat) {
   const baseUrl = (process.env.AI_ENGINE_BASE_URL || DEFAULT_AI_ENGINE_BASE_URL).replace(/\/+$/, "");
@@ -8,7 +9,11 @@ async function extractOrderText(rawChat) {
   try {
     response = await fetch(`${baseUrl}/api/v1/extract-orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(AI_SERVICE_API_KEY ? { "X-API-Key": AI_SERVICE_API_KEY } : {}),
+      },
       body: JSON.stringify({ raw_chat: rawChat }),
       signal: AbortSignal.timeout(AI_ENGINE_TIMEOUT_MS),
     });
@@ -47,7 +52,11 @@ async function predictProductionDuration(requestBody) {
   try {
     response = await fetch(`${baseUrl}/api/v1/duration-prediction/predict`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(AI_SERVICE_API_KEY ? { "X-API-Key": AI_SERVICE_API_KEY } : {}),
+      },
       body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(AI_ENGINE_TIMEOUT_MS),
     });
