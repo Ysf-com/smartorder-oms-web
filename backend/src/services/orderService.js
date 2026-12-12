@@ -380,7 +380,7 @@ function getPredictionInput(detail) {
       return { reason: `Prediksi AI belum mendukung tipe lengan ${item.sleeve_type} pada katalog.` };
     }
     const method = item.custom_method || predictionValueFromNotes(item.custom_print_notes, "Metode");
-    const code = productCode === "JERSEY" && item.print_code === "FULL_PRINT"
+    const code = productCode === "JERSEY" && (item.print_code === "FP" || item.print_code === "FULL_PRINT")
       ? "FP"
       : item.print_code && item.print_code !== "A.custom" ? item.print_code : null;
     const productType = getPredictionProductType(productCode);
