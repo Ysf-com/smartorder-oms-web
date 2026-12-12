@@ -350,13 +350,14 @@ function getPredictionProductType(productCode) {
     KAOS: "Kaos",
     POLO: "Kaos Polo",
     TOPI: "Topi",
+    JERSEY: "Jersey",
     TOTEBAG_VELCRO: "Tote Bag",
     TOTEBAG_ZIPPER: "Tote Bag",
   })[productCode] || null;
 }
 
 function getPredictionSleeve(productCode, sleeveType) {
-  if (!["KAOS", "POLO"].includes(productCode)) return null;
+  if (!["KAOS", "POLO", "JERSEY"].includes(productCode)) return null;
   const normalized = String(sleeveType || "").trim().toLowerCase();
   if (!normalized) return null;
   if (normalized.includes("3/4")) return undefined;
@@ -373,13 +374,16 @@ function getPredictionInput(detail) {
 
   const groupedItems = new Map();
   for (const item of detail.items) {
-    const sleeve = getPredictionSleeve(item.product_code, item.sleeve_type);
+    const productCode = String(item.product_code || "").toUpperCase();
+    const sleeve = getPredictionSleeve(productCode, item.sleeve_type);
     if (sleeve === undefined) {
       return { reason: `Prediksi AI belum mendukung tipe lengan ${item.sleeve_type} pada katalog.` };
     }
     const method = item.custom_method || predictionValueFromNotes(item.custom_print_notes, "Metode");
-    const code = item.print_code && item.print_code !== "A.custom" ? item.print_code : null;
-    const productType = getPredictionProductType(item.product_code);
+    const code = productCode === "JERSEY" && (item.print_code === "FP" || item.print_code === "FULL_PRINT")
+      ? "FP"
+      : item.print_code && item.print_code !== "A.custom" ? item.print_code : null;
+    const productType = getPredictionProductType(productCode);
     const groupKey = JSON.stringify([productType, item.material || null, sleeve, method || null, code]);
     if (!groupedItems.has(groupKey)) {
       groupedItems.set(groupKey, {
@@ -426,9 +430,6 @@ async function predictOrderDuration(id) {
   const currentStatus = detail.order.ai_prediction_status;
 
   if (currentStatus === "COMPLETED") return { status: currentStatus, detail };
-  if (currentStatus === "UNSUPPORTED") {
-    return { status: currentStatus, message: detail.order.ai_prediction_message, detail };
-  }
 
   const predictionInput = getPredictionInput(detail);
   if (predictionInput.reason) {
@@ -437,6 +438,14 @@ async function predictOrderDuration(id) {
        updated_at = NOW() WHERE id = $2`, [predictionInput.reason, orderId]
     );
     return { status: "UNSUPPORTED", message: predictionInput.reason, detail: await getOrderById(orderId) };
+  }
+
+  // Re-evaluate previous unsupported orders so newly supported AI inputs can run.
+  if (currentStatus === "UNSUPPORTED") {
+    await pool.query(
+      `UPDATE orders SET ai_prediction_status = 'PENDING', ai_prediction_message = NULL,
+       updated_at = NOW() WHERE id = $1`, [orderId]
+    );
   }
 
   try {

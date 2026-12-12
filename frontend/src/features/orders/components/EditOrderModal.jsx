@@ -170,7 +170,8 @@ function EditOrderModalForm({
         const rawSleeve = norm(order.sleeveType || item0.sleeve_type);
         if (!resolvedSleeveId && rawSleeve && Array.isArray(data.sleeveCatalog)) {
           if (rawSleeve === "none" || rawSleeve === "-") {
-            resolvedSleeveId = "none";
+            const noneSlv = data.sleeveCatalog.find((s) => norm(s.name) === "none");
+            resolvedSleeveId = noneSlv ? String(noneSlv.id) : "none";
           } else {
             const matchedSlv = data.sleeveCatalog.find(
               (s) => norm(s.name) === rawSleeve
@@ -276,7 +277,9 @@ function EditOrderModalForm({
         return !["None", "NA"].includes(row.name);
       })
       .map((row) => {
-        const idVal = row.name === "None" ? "none" : String(row.id);
+        const idVal = row.name === "None"
+          ? (activeSleeveIds.has(String(row.id)) ? String(row.id) : "none")
+          : String(row.id);
         return {
           id: idVal,
           name: row.name,

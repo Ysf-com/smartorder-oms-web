@@ -271,7 +271,7 @@ const PRINT_CONFIGS_BY_PRODUCT = {
   ],
   JERSEY: [
     {
-      code: 'FULL_PRINT',
+      code: 'FP',
       custom_method: 'Jersey',
       print_details: 'Full print',
       is_custom_price: false,
@@ -609,7 +609,7 @@ function buildPriceRuleTemplates() {
   // Dryfit Grade A uses the most common observed price; Embos Topo has one observed price.
   for (const [material, price] of [['Dryfit Grade A', 80000], ['Embos Topo', 150000]]) {
     for (const size of ['S', 'M', 'L', 'XL', '2XL', '3XL']) {
-      addRule('JERSEY', 'FULL_PRINT', material, 'Short Sleeve', size, 'GROSIR', price, 'Jersey');
+      addRule('JERSEY', 'FP', material, 'Short Sleeve', size, 'GROSIR', price, 'Jersey');
     }
   }
 
@@ -688,9 +688,25 @@ async function seedUsers(client, tracked) {
 }
 
 async function normalizeLegacyCatalogRows(client) {
-  // Align legacy print config codes ('CUSTOM' -> 'A.custom', uppercase '1S 10X10' -> '1S 10x10')
+  // Align legacy print config codes ('CUSTOM' -> 'A.custom', uppercase '1S 10X10' -> '1S 10x10', 'FULL_PRINT' -> 'FP')
+  await client.query(
+    `
+    UPDATE print_configs pc
+    SET customization_code = 'FP'
+    WHERE pc.customization_code = 'FULL_PRINT'
+      AND pc.custom_method = 'Jersey'
+      AND NOT EXISTS (
+        SELECT 1 FROM print_configs existing
+        WHERE existing.customization_code = 'FP'
+          AND existing.custom_method = pc.custom_method
+          AND existing.print_details = pc.print_details
+      )
+    `
+  );
+
   const codeRenames = [
     ['CUSTOM', 'A.custom'],
+    ['FULL_PRINT', 'FP'],
     ['1S 10X10', '1S 10x10'],
     ['1S 25X20', '1S 25x20'],
     ['1S 25X35', '1S 25x35'],
@@ -703,11 +719,14 @@ async function normalizeLegacyCatalogRows(client) {
     await client.query(
       `
       UPDATE product_print_configs ppc
-      SET code = $2
+      SET code = $2,
+          name = CASE WHEN $2 = 'FP' THEN 'FP — ' || COALESCE(ppc.print_details, 'Full print') ELSE ppc.name END
       WHERE ppc.code = $1
         AND NOT EXISTS (
           SELECT 1 FROM product_print_configs existing
-          WHERE existing.product_id = ppc.product_id AND existing.code = $2
+          WHERE existing.product_id = ppc.product_id
+            AND existing.custom_method = ppc.custom_method
+            AND existing.code = $2
         )
       `,
       [legacyCode, nextCode]

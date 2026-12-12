@@ -122,7 +122,7 @@ export default function OrderDetailPage({ order, onBack, onUpdateOrder }) {
   const predictionLoading = currentOrder.aiPredictionStatus === "PENDING";
 
   useEffect(() => {
-    if (!order?.id || currentOrder.aiPredictionStatus !== "PENDING") return undefined;
+    if (!order?.id || !["PENDING", "UNSUPPORTED"].includes(currentOrder.aiPredictionStatus)) return undefined;
     let cancelled = false;
     orderApi
       .predictDuration(order.id)

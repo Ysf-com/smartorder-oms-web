@@ -465,6 +465,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
@@ -491,6 +492,7 @@
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .btn-manage-colors:hover {
@@ -587,6 +589,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  min-width: 0;
 }
 
 .cat-modal-icon {
@@ -625,6 +628,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .cat-modal-body {
@@ -647,6 +651,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 
 .cat-field label {
@@ -662,6 +667,8 @@
 .cat-field input,
 .cat-field select,
 .cat-field textarea {
+  width: 100%;
+  box-sizing: border-box;
   border: 1px solid #cbd5e1;
   border-radius: 10px;
   padding: 9px 12px;
@@ -740,11 +747,13 @@
 
 .cat-inline-add {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .cat-inline-add input {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 7px 10px;
@@ -752,7 +761,8 @@
 }
 
 .cat-field-select-inline {
-  flex: 1;
+  flex: 1 1 180px;
+  min-width: 0;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 7px 32px 7px 10px;
@@ -769,6 +779,9 @@
 
 .cat-inline-add-3 input,
 .cat-inline-add-3 select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   padding: 7px 9px;
@@ -818,27 +831,41 @@
   padding: 2px 7px;
   border-radius: 5px;
   font-size: 11px;
+  flex-shrink: 0;
 }
 
 .cat-cfg-desc {
   flex: 1;
+  min-width: 0;
   color: #334155;
 }
 
 .cat-cfg-method {
   font-size: 11px;
   color: #64748b;
+  flex-shrink: 0;
 }
 
 .cat-color-form {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 14px;
 }
 
-.cat-color-form input[type="text"],
 .cat-color-form input[type="number"] {
-  flex: 1;
+  flex: 0 0 72px;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-size: 13px;
+}
+
+.cat-color-form input[type="text"] {
+  flex: 1 1 180px;
+  min-width: 0;
   border: 1px solid #cbd5e1;
   border-radius: 9px;
   padding: 8px 11px;
@@ -848,6 +875,7 @@
 .cat-color-picker {
   width: 42px;
   height: 38px;
+  flex-shrink: 0;
   border: 1px solid #cbd5e1;
   border-radius: 9px;
   padding: 2px;
@@ -914,6 +942,7 @@
   border-radius: 6px;
   padding: 3px 7px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .cat-modal-footer {
@@ -970,6 +999,13 @@
 }
 
 @media (max-width: 960px) {
+  .catalog-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .btn-catalog-primary {
+    justify-content: center;
+  }
   .catalog-stats-grid,
   .catalog-products-grid {
     grid-template-columns: 1fr;
@@ -982,5 +1018,21 @@
   .cat-inline-add-3,
   .cat-colors-grid-modal {
     grid-template-columns: 1fr;
+  }
+  .cat-inline-add .btn-cat-inline,
+  .cat-inline-add .btn-cat-secondary {
+    width: 100%;
+    text-align: center;
+  }
+  .cat-color-form .btn-cat-submit {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .cat-modal-footer {
+    flex-wrap: wrap;
+  }
+  .cat-modal-footer button {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }

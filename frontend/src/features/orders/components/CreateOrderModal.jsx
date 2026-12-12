@@ -48,10 +48,47 @@ function resolveExtractedSize(value) {
   const label = String(value || "").trim();
   const normalized = normalizeLabel(label).replace(/\s+/g, "");
   const sizeAliases = {
-    xxl: "2XL", "xxl(2xl)": "2XL", xxxl: "3XL", "xxxl(3xl)": "3XL",
-    xxxxl: "4XL", "xxxxl(4xl)": "4XL", xxxxxl: "5XL", "xxxxxl(5xl)": "5XL",
+    xxl: "2XL", "2xl": "2XL", "xxl(2xl)": "2XL", "2xl(xxl)": "2XL",
+    xxxl: "3XL", "3xl": "3XL", "xxxl(3xl)": "3XL", "3xl(xxxl)": "3XL",
+    xxxxl: "4XL", "4xl": "4XL", "xxxxl(4xl)": "4XL", "4xl(xxxxl)": "4XL",
+    xxxxxl: "5XL", "5xl": "5XL", "xxxxxl(5xl)": "5XL", "5xl(xxxxxl)": "5XL",
+    allsize: "All Size", "all-size": "All Size",
+    "25x35": "25x35 cm", "35x25": "25x35 cm", "25x35cm": "25x35 cm", "35x25cm": "25x35 cm",
+    "30x35": "30x35 cm", "35x30": "30x35 cm", "30x35cm": "30x35 cm", "35x30cm": "30x35 cm",
+    "30x40": "30x40 cm", "40x30": "30x40 cm", "30x40cm": "30x40 cm", "40x30cm": "30x40 cm",
+    "35x40": "35x40 cm", "40x35": "35x40 cm", "35x40cm": "35x40 cm", "40x35cm": "35x40 cm",
   };
   return sizeAliases[normalized] || label.replace(/\s+/g, " ");
+}
+
+function getAvailableSleeveKeys(catalog, productId, materialId) {
+  if (!productId || !materialId) return new Set();
+  return new Set(
+    (catalog?.availableSizes || [])
+      .filter((row) => row.product_id === Number(productId)
+        && row.material_id === Number(materialId))
+      .map((row) => String(row.sleeve_type_id || "none"))
+  );
+}
+
+function resolveNoneSleeveId(catalog, productId, materialId) {
+  const noneRow = (catalog?.sleeveCatalog || []).find((row) => row.name === "None");
+  const availableKeys = getAvailableSleeveKeys(catalog, productId, materialId);
+  if (noneRow && (availableKeys.has(String(noneRow.id)) || !availableKeys.has("none"))) {
+    return String(noneRow.id);
+  }
+  return "none";
+}
+
+function resolveDefaultSleeveId(catalog, productId, materialId) {
+  if (!productId || !materialId) return "";
+  const availableKeys = getAvailableSleeveKeys(catalog, productId, materialId);
+  if (availableKeys.size === 1) return [...availableKeys][0];
+  const productCode = catalog?.products?.find((row) => row.id === Number(productId))?.code;
+  if (productCode && !["KAOS", "POLO", "JERSEY"].includes(productCode)) {
+    return resolveNoneSleeveId(catalog, productId, materialId);
+  }
+  return "";
 }
 
 function mapExtractedOrder(data, catalog) {
@@ -63,23 +100,28 @@ function mapExtractedOrder(data, catalog) {
     else warnings.push(`Jenis produk item ${index + 1} (${source.product_type || "tidak disebutkan"}) belum cocok dengan katalog.`);
 
     const materials = (catalog.materials || []).filter((row) => row.product_id === Number(entry.product_id));
-    const requestedMaterial = normalizeLabel(source.material);
+    const materialAliases = { pe: "polyester" };
+    const rawMaterial = normalizeLabel(source.material);
+    const requestedMaterial = materialAliases[rawMaterial] || rawMaterial;
     const material = materials.find((row) => normalizeLabel(row.name) === requestedMaterial)
-      || materials.find((row) => requestedMaterial && requestedMaterial.includes(normalizeLabel(row.name)));
+      || materials.find((row) => requestedMaterial && requestedMaterial.includes(normalizeLabel(row.name)))
+      || (!requestedMaterial && materials.length === 1 ? materials[0] : null);
     if (material) entry.material_id = String(material.id);
     else if (source.material || product) warnings.push(`Bahan item ${index + 1} (${source.material || "belum disebutkan"}) perlu dipilih atau dicocokkan manual.`);
 
     const productCode = product?.code;
     const clothing = ["KAOS", "POLO", "JERSEY"].includes(productCode);
     if (!clothing) {
-      entry.sleeve_type_id = "none";
+      entry.sleeve_type_id = resolveNoneSleeveId(catalog, entry.product_id, entry.material_id);
     } else {
       let sleeveLabel = String(source.sleeve_type || "").trim();
       if (normalizeLabel(sleeveLabel) === "raglan") sleeveLabel = "Raglan Short Sleeve";
       if (normalizeLabel(sleeveLabel) === "lengan pendek") sleeveLabel = "Short Sleeve";
       if (normalizeLabel(sleeveLabel) === "lengan panjang") sleeveLabel = "Long Sleeve";
       const sleeve = (catalog.sleeveCatalog || []).find((row) => normalizeLabel(row.name) === normalizeLabel(sleeveLabel));
+      const availableSleeves = getAvailableSleeveKeys(catalog, entry.product_id, entry.material_id);
       if (sleeve) entry.sleeve_type_id = String(sleeve.id);
+      else if (!sleeveLabel && availableSleeves.size === 1) entry.sleeve_type_id = [...availableSleeves][0];
       else warnings.push(`Tipe lengan item ${index + 1} (${source.sleeve_type || "tidak disebutkan"}) perlu ditinjau.`);
     }
 
@@ -100,20 +142,30 @@ function mapExtractedOrder(data, catalog) {
     }
 
     const productConfigs = (catalog.printConfigs || []).filter((row) => row.product_code === productCode);
-    const requestedMethod = productCode === "JERSEY" ? "Jersey" : String(source.customization_type || "").trim();
+    const methodAliases = { bordir: "Bordir Komputer", sablon: "Sablon DTF" };
+    const rawMethod = String(source.customization_type || "").trim();
+    const requestedMethod = productCode === "JERSEY"
+      ? "Jersey"
+      : methodAliases[normalizeLabel(rawMethod)] || rawMethod;
     const method = productConfigs.find((row) => normalizeLabel(row.custom_method) === normalizeLabel(requestedMethod))?.custom_method;
     if (method) entry.custom_method = method;
-    else if (productConfigs.length) warnings.push(`Metode item ${index + 1} (${source.customization_type || "tidak disebutkan"}) perlu dipilih manual.`);
 
     const configsForMethod = productConfigs.filter((row) => !entry.custom_method || row.custom_method === entry.custom_method);
-    const requestedCode = productCode === "JERSEY" ? "FULL_PRINT" : String(source.customization_code || "").trim();
+    const requestedCode = productCode === "JERSEY" ? "FP" : String(source.customization_code || "").trim();
     const config = configsForMethod.find((row) => normalizeLabel(row.code).replace(/[^a-z0-9]/g, "")
-      === normalizeLabel(requestedCode).replace(/[^a-z0-9]/g, ""));
+      === normalizeLabel(requestedCode).replace(/[^a-z0-9]/g, ""))
+      || (productCode === "JERSEY"
+        ? configsForMethod.find((row) => normalizeLabel(row.code).replace(/[^a-z0-9]/g, "") === "fullprint")
+        : null);
     if (config) {
+      if (!entry.custom_method && config.custom_method) entry.custom_method = config.custom_method;
       entry.print_config_id = String(config.id);
       entry.print_position = config.code;
     } else if (configsForMethod.length) {
       warnings.push(`Kode posisi item ${index + 1} (${source.customization_code || "tidak disebutkan"}) belum cocok dengan konfigurasi cetak katalog.`);
+    }
+    if (!entry.custom_method && productConfigs.length) {
+      warnings.push(`Metode item ${index + 1} (${source.customization_type || "tidak disebutkan"}) perlu dipilih manual.`);
     }
 
     const sizes = (catalog.availableSizes || []).filter((row) => row.product_id === Number(entry.product_id)
@@ -225,34 +277,61 @@ export default function CreateOrderModal({ onClose, onCreated }) {
 
   const handleProductChange = (index, productId) => {
     const materials = (catalog?.materials || []).filter((row) => row.product_id === Number(productId));
-    updateItem(index, "product_id", productId);
-    updateItem(index, "material_id", materials.length === 1 ? String(materials[0].id) : "");
-    updateItem(index, "color_id", "");
-    updateItem(index, "sleeve_type_id", "");
-    updateItem(index, "custom_method", "");
-    updateItem(index, "print_config_id", "");
-    updateItem(index, "quantities", {});
+    const nextMaterialId = materials.length === 1 ? String(materials[0].id) : "";
+    const nextSleeveId = resolveDefaultSleeveId(catalog, productId, nextMaterialId);
+    setForm((current) => ({
+      ...current,
+      items: current.items.map((entry, itemIndex) => itemIndex === index
+        ? {
+            ...entry,
+            product_id: productId,
+            material_id: nextMaterialId,
+            color_id: "",
+            sleeve_type_id: nextSleeveId,
+            custom_method: "",
+            print_config_id: "",
+            print_position: "",
+            quantities: {},
+          }
+        : entry),
+    }));
+  };
+
+  const handleMaterialChange = (index, materialId) => {
+    setForm((current) => ({
+      ...current,
+      items: current.items.map((entry, itemIndex) => itemIndex === index
+        ? {
+            ...entry,
+            material_id: materialId,
+            sleeve_type_id: resolveDefaultSleeveId(catalog, entry.product_id, materialId),
+            quantities: {},
+          }
+        : entry),
+    }));
   };
 
   const materialsFor = (entry) => (catalog?.materials || []).filter((row) => row.product_id === Number(entry.product_id));
   const variantsFor = (entry) => {
     const productCode = catalog?.products?.find((row) => row.id === Number(entry.product_id))?.code;
     const clothing = ["KAOS", "POLO", "JERSEY"].includes(productCode);
-    const availableSleeves = new Set((catalog?.availableSizes || [])
-      .filter((row) => row.product_id === Number(entry.product_id)
-        && row.material_id === Number(entry.material_id))
-      .map((row) => String(row.sleeve_type_id || "none")));
+    const availableSleeves = getAvailableSleeveKeys(catalog, entry.product_id, entry.material_id);
     return (catalog?.sleeveCatalog || [])
       .filter((row) => {
         if (!clothing) return ["None", "lainnya"].includes(row.name);
         if (["POLO", "JERSEY"].includes(productCode) && row.name.includes("Anak")) return false;
         return !["None", "NA"].includes(row.name);
       })
-      .map((row) => ({
-        id: row.name === "None" ? "none" : String(row.id),
-        name: row.name,
-        unavailable: !availableSleeves.has(row.name === "None" ? "none" : String(row.id)),
-      }));
+      .map((row) => {
+        const id = row.name === "None"
+          ? (availableSleeves.has(String(row.id)) ? String(row.id) : "none")
+          : String(row.id);
+        return {
+          id,
+          name: row.name,
+          unavailable: !availableSleeves.has(id),
+        };
+      });
   };
   const sizesFor = (entry) => {
     if (!entry.product_id || !entry.material_id || !entry.sleeve_type_id) return [];
@@ -365,6 +444,7 @@ export default function CreateOrderModal({ onClose, onCreated }) {
     for (let stepIndex = 0; stepIndex < 3; stepIndex += 1) {
       const validation = validateStep(stepIndex);
       if (validation) {
+        if (stepIndex === 0) setShowCustomerFields(true);
         setStep(stepIndex);
         setError(validation);
         return;
@@ -434,7 +514,7 @@ export default function CreateOrderModal({ onClose, onCreated }) {
                 <div className="create-order-item-heading"><strong>{String(index + 1).padStart(2, "0")} {product?.name || "Produk baru"}</strong>{total.quantity > 0 && <span className={`create-order-price-badge ${isManual ? "manual" : ""}`}>{isManual ? "Harga manual" : `Harga ${total.tier.toLowerCase()}`}</span>}{form.items.length > 1 && <button type="button" onClick={() => setForm((current) => ({ ...current, items: current.items.filter((row) => row.key !== entry.key) }))}><Trash2 size={14} /> Hapus</button>}</div>
                 <div className="create-order-grid">
                   <label className="create-order-field">Jenis produk <em>*</em><select value={entry.product_id} onChange={(e) => handleProductChange(index, e.target.value)}><option value="">Pilih jenis produk</option>{catalog?.products?.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-                  <label className="create-order-field">Bahan / varian <em>*</em><select value={entry.material_id} onChange={(e) => { updateItem(index, "material_id", e.target.value); updateItem(index, "sleeve_type_id", ""); updateItem(index, "quantities", {}); }} disabled={!entry.product_id}><option value="">Pilih bahan / varian</option>{materialsFor(entry).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+                  <label className="create-order-field">Bahan / varian <em>*</em><select value={entry.material_id} onChange={(e) => handleMaterialChange(index, e.target.value)} disabled={!entry.product_id}><option value="">Pilih bahan / varian</option>{materialsFor(entry).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
                   <label className="create-order-field">Warna katalog{colorsFor(entry).length > 0 && <em> *</em>}<select value={entry.color_id} onChange={(e) => updateItem(index, "color_id", e.target.value)} disabled={!entry.product_id}><option value="">{colorsFor(entry).length ? "Pilih warna" : "Tidak tersedia untuk produk ini"}</option>{colorsFor(entry).map((row) => <option key={row.id} value={row.id}>{row.catalog_number ? `${String(row.catalog_number).padStart(2, "0")} · ` : ""}{row.name}</option>)}</select></label>
                   <label className="create-order-field">Tipe lengan / potongan<select value={entry.sleeve_type_id} onChange={(e) => { updateItem(index, "sleeve_type_id", e.target.value); updateItem(index, "quantities", {}); }} disabled={!entry.material_id}><option value="">Pilih tipe lengan / potongan</option>{variantsFor(entry).map((row) => <option key={row.id} value={row.id} disabled={row.unavailable}>{row.unavailable ? `${row.name} (rentang ukuran belum tersedia)` : row.name}</option>)}</select></label>
                   <label className="create-order-field">Metode cetak / bordir{methodsFor(entry).length > 0 && <em>*</em>}<select value={entry.custom_method} onChange={(e) => { updateItem(index, "custom_method", e.target.value); updateItem(index, "print_config_id", ""); updateItem(index, "print_position", ""); }} disabled={!entry.product_id}><option value="">Pilih metode cetak / bordir</option>{methodsFor(entry).map((method) => <option key={method} value={method}>{method}</option>)}</select></label>
