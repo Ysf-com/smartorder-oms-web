@@ -176,7 +176,7 @@ export default function DashboardPage({
     "https://dashboardcapstone.streamlit.app"
   ).replace(/\/+$/, "");
 
-  const dashboardUrl = `${baseUrl}/?embed=true&embed_options=disable_scrolling&view=2`;
+  const dashboardUrl = `${baseUrl}/?embed=true&embed_options=disable_scrolling&view=1`;
 
   useEffect(() => {
     const onMessage = (e) => {
